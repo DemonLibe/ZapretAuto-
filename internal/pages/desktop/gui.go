@@ -121,10 +121,10 @@ func Run(hidden bool) {
 				},
 			},
 			Composite{
-				Layout: HBox{MarginsZero: true},
+				Layout: HBox{MarginsZero: true, Spacing: 10},
 				Children: []Widget{
-					PushButton{AssignTo: &updateButton, Text: "Обновить", MinSize: Size{Height: 37}, StretchFactor: 1, OnClicked: a.onCheckUpdates},
-					PushButton{AssignTo: &logButton, Text: "Журнал", MinSize: Size{Height: 37}, StretchFactor: 1, OnClicked: openLog},
+					PushButton{AssignTo: &updateButton, Text: "Обновить", MinSize: Size{Width: 140, Height: 38}, StretchFactor: 1, OnClicked: a.onCheckUpdates},
+					PushButton{AssignTo: &logButton, Text: "Журнал", MinSize: Size{Width: 140, Height: 38}, StretchFactor: 1, OnClicked: openLog},
 				},
 			},
 			Composite{

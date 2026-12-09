@@ -18,6 +18,7 @@ var (
 	colorHover   = walk.RGB(35, 67, 60)
 	colorInk     = walk.RGB(12, 32, 27)
 
+	fillRect          = windows.NewLazySystemDLL("user32.dll").NewProc("FillRect")
 	controls          = windows.NewLazySystemDLL("comctl32.dll")
 	setSubclass       = controls.NewProc("SetWindowSubclass")
 	removeSubclass    = controls.NewProc("RemoveWindowSubclass")
@@ -31,7 +32,10 @@ func init() {
 	appearanceProc = windows.NewCallback(appearanceWndProc)
 }
 
-const menuDrawType = 1 // ODT_MENU
+const (
+	menuDrawType = 1      // ODT_MENU
+	hideFocusCue = 0x0200 // ODS_NOFOCUSRECT
+)
 
 type windowAppearance struct {
 	buttons  map[win.HWND]styledButton
@@ -90,10 +94,12 @@ func styleButton(button *walk.PushButton, accent, quiet bool) {
 	if appearance == nil {
 		return
 	}
+	// Walk's default glow paints outside the control over our rounded edges.
+	_ = button.GraphicsEffects().Clear()
 	appearance.buttons[hwnd] = styledButton{button, accent, quiet}
 	style := win.GetWindowLong(hwnd, win.GWL_STYLE)
 	win.SetWindowLong(hwnd, win.GWL_STYLE, style&^0x0f|win.BS_OWNERDRAW)
-	win.InvalidateRect(hwnd, nil, true)
+	win.InvalidateRect(hwnd, nil, false)
 }
 
 func appearanceWndProc(window, message, wParam, lParam, id, _ uintptr) uintptr {
@@ -146,16 +152,17 @@ func drawShape(dc win.HDC, rect win.RECT, fill walk.Color, radius int32) {
 	if brush == 0 {
 		return
 	}
+	defer win.DeleteObject(win.HGDIOBJ(brush))
+	if radius == 0 {
+		fillRect.Call(uintptr(dc), uintptr(unsafe.Pointer(&rect)), uintptr(brush))
+		runtime.KeepAlive(&rect)
+		return
+	}
 	previousBrush := win.SelectObject(dc, win.HGDIOBJ(brush))
 	previousPen := win.SelectObject(dc, win.GetStockObject(win.NULL_PEN))
-	if radius > 0 {
-		win.RoundRect(dc, rect.Left, rect.Top, rect.Right, rect.Bottom, radius, radius)
-	} else {
-		win.Rectangle_(dc, rect.Left, rect.Top, rect.Right, rect.Bottom)
-	}
+	win.RoundRect(dc, rect.Left, rect.Top, rect.Right, rect.Bottom, radius, radius)
 	win.SelectObject(dc, previousPen)
 	win.SelectObject(dc, previousBrush)
-	win.DeleteObject(win.HGDIOBJ(brush))
 }
 
 func drawText(dc win.HDC, rect win.RECT, font win.HFONT, color walk.Color, text string, align uint32) {
@@ -191,24 +198,29 @@ func (button styledButton) draw(item *win.DRAWITEMSTRUCT) {
 	}
 
 	drawShape(dc, rect, colorSurface, 0)
+	radius := scaled(14, dpi)
+	border := colorLine
+	thickness := int32(0)
 	if !button.accent && !button.quiet {
-		drawShape(dc, rect, colorLine, scaled(12, dpi))
-		rect.Left++
-		rect.Top++
-		rect.Right--
-		rect.Bottom--
+		thickness = scaled(1, dpi)
 	}
-	drawShape(dc, rect, fill, scaled(12, dpi))
+	if item.ItemState&win.ODS_FOCUS != 0 && item.ItemState&hideFocusCue == 0 {
+		border, thickness = colorOK, scaled(2, dpi)
+		if button.accent {
+			border = colorHover
+		}
+	}
+	if thickness > 0 {
+		drawShape(dc, rect, border, radius)
+		rect.Left += thickness
+		rect.Top += thickness
+		rect.Right -= thickness
+		rect.Bottom -= thickness
+		radius -= thickness * 2
+	}
+	drawShape(dc, rect, fill, radius)
 	font := win.HFONT(win.SendMessage(button.button.Handle(), win.WM_GETFONT, 0, 0))
 	drawText(dc, rect, font, text, button.button.Text(), win.DT_CENTER)
-	if item.ItemState&win.ODS_FOCUS != 0 {
-		inset := scaled(4, dpi)
-		rect.Left += inset
-		rect.Top += inset
-		rect.Right -= inset
-		rect.Bottom -= inset
-		win.DrawFocusRect(dc, &rect)
-	}
 }
 
 func (appearance *windowAppearance) drawTrayItem(item *win.DRAWITEMSTRUCT) {
