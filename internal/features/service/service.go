@@ -293,7 +293,9 @@ func registerUninstallEntry() {
 	defer k.Close()
 	exe := paths.InstalledExe()
 	_ = k.SetStringValue("DisplayName", "ZapretAuto — Discord и YouTube без блокировок")
-	_ = k.SetStringValue("DisplayVersion", strings.TrimPrefix(buildinfo.Version, "v"))
+	if err := k.SetStringValue("DisplayVersion", strings.TrimPrefix(buildinfo.Version, "v")); err != nil {
+		logging.Printf("запись версии ZapretAuto в «Приложения»: %v", err)
+	}
 	_ = k.SetStringValue("Publisher", "DemonLibe")
 	_ = k.SetStringValue("DisplayIcon", exe)
 	_ = k.SetStringValue("InstallLocation", paths.DataDir())

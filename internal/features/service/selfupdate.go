@@ -109,6 +109,7 @@ func RestartService() error {
 
 	stopService(s)
 	if startAndWait(s) {
+		registerUninstallEntry()
 		logging.Printf("самообновление: служба работает в версии %s", buildinfo.Version)
 		return nil
 	}

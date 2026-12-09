@@ -4,6 +4,7 @@ package desktop
 
 import (
 	"fmt"
+	"os"
 	"os/exec"
 	"strings"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"github.com/lxn/win"
 	"golang.org/x/sys/windows"
 
+	"zapretauto/internal/entities/release"
 	"zapretauto/internal/entities/settings"
 	"zapretauto/internal/features/service"
 	"zapretauto/internal/shared/buildinfo"
@@ -41,24 +43,30 @@ type appWindow struct {
 	autostart *walk.CheckBox
 	busy      bool
 
-	tray        *walk.NotifyIcon
-	trayRunning bool
-	trayStatus  string
-	trayColor   walk.Color
-	iconOn      *walk.Icon
-	iconOff     *walk.Icon
-	quitting    bool
-	sawIdle     bool // видели «не работает» — значит, запуск идёт при открытом окне
-	okTicks     int  // сколько обновлений подряд обход работает
-	hintShown   bool
-	bounds      walk.Rectangle
+	tray          *walk.NotifyIcon
+	trayRunning   bool
+	trayStatus    string
+	trayColor     walk.Color
+	iconOn        *walk.Icon
+	iconOff       *walk.Icon
+	quitting      bool
+	restart       bool
+	restartHidden bool
+	sawIdle       bool // видели «не работает» — значит, запуск идёт при открытом окне
+	okTicks       int  // сколько обновлений подряд обход работает
+	hintShown     bool
+	bounds        walk.Rectangle
 }
 
 // runGUI показывает окно программы со значком в трее. hidden — запуск сразу в трей (автозагрузка).
 // Второй экземпляр не запускается — показывается уже открытое окно.
 func Run(hidden bool) {
 	name, _ := windows.UTF16PtrFromString("Local\\ZapretAutoWindow")
-	if _, err := windows.CreateMutex(nil, false, name); err == windows.ERROR_ALREADY_EXISTS {
+	mutex, err := windows.CreateMutex(nil, false, name)
+	if err == windows.ERROR_ALREADY_EXISTS {
+		if mutex != 0 {
+			windows.CloseHandle(mutex)
+		}
 		if hidden {
 			return
 		}
@@ -71,6 +79,29 @@ func Run(hidden bool) {
 		return
 	}
 
+	if err != nil {
+		windowsui.MessageBox(windowTitle, "Не удалось открыть окно: "+err.Error(), true)
+		return
+	}
+	restart, restartHidden := runWindow(hidden)
+	// Release the per-session instance guard before the new interface starts.
+	windows.CloseHandle(mutex)
+	if restart {
+		var args []string
+		if restartHidden {
+			args = append(args, "tray")
+		}
+		cmd := exec.Command(paths.InstalledExe(), args...)
+		cmd.Dir = os.Getenv("SystemRoot")
+		if err := cmd.Start(); err != nil {
+			windowsui.MessageBox(windowTitle, "Откройте ZapretAuto заново: "+err.Error(), true)
+		} else {
+			_ = cmd.Process.Release()
+		}
+	}
+}
+
+func runWindow(hidden bool) (restart, restartHidden bool) {
 	a := &appWindow{trayStatus: "Запускается…", trayColor: colorMuted}
 	var updateButton, logButton, uninstallButton, exitButton *walk.PushButton
 	icon, _ := walk.NewIconFromResourceWithSize("APP", walk.Size{Width: 64, Height: 64})
@@ -139,7 +170,7 @@ func Run(hidden bool) {
 	}.Create()
 	if err != nil {
 		windowsui.MessageBox("ZapretAuto", "Не удалось открыть окно: "+err.Error(), true)
-		return
+		return false, false
 	}
 
 	// Окно фиксированного размера: без «развернуть» и растягивания.
@@ -164,7 +195,7 @@ func Run(hidden bool) {
 		a.hideToTray("ZapretAuto продолжает работать", "Нажмите на значок, чтобы открыть окно.")
 	})
 
-	a.refresh()
+	a.refreshStatus()
 	// Открыли окно — сразу проверяем обновления, если давно не проверяли.
 	// При автозагрузке (hidden) это делает сама служба при старте.
 	if !hidden {
@@ -190,6 +221,7 @@ func Run(hidden bool) {
 	if a.tray != nil {
 		a.tray.Dispose()
 	}
+	return a.restart, a.restartHidden
 }
 
 func (a *appWindow) setupTray() {
@@ -258,9 +290,21 @@ func (a *appWindow) updateTray(working, running bool, tip string) {
 
 // refresh обновляет окно по состоянию службы и state.json.
 func (a *appWindow) refresh() {
-	if a.busy {
+	if a.busy || a.quitting {
 		return
 	}
+	installed := service.InstalledVersion()
+	if installed != "" && buildinfo.Version != "dev" &&
+		release.CompareVersions(installed, strings.TrimPrefix(buildinfo.Version, "v")) > 0 {
+		a.restart, a.restartHidden = true, !a.mw.Visible()
+		a.quitting = true
+		a.mw.Close()
+		return
+	}
+	a.refreshStatus()
+}
+
+func (a *appWindow) refreshStatus() {
 	info := service.Query()
 	st := settings.LoadState()
 
