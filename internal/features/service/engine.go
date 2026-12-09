@@ -64,7 +64,9 @@ func (e *Engine) Run(stop <-chan struct{}) {
 	defer e.stopWinws()
 	defer e.setStatus("Выключен")
 
-	enableTCPTimestamps()
+	if paths.PortableDir == "" {
+		enableTCPTimestamps()
+	}
 	e.setStatus("Запускается…")
 
 	// 1. Убедиться, что zapret скачан.
@@ -459,7 +461,9 @@ func (e *Engine) startWinws(name string) error {
 	if err != nil {
 		return err
 	}
-	killStrayWinws()
+	if paths.PortableDir == "" {
+		killStrayWinws()
+	}
 
 	engine, err := release.WinwsPath(root)
 	if err != nil {

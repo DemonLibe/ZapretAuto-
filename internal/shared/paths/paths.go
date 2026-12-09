@@ -5,7 +5,13 @@ import (
 	"path/filepath"
 )
 
+// PortableDir is set at startup by the portable executable.
+var PortableDir string
+
 func DataDir() string {
+	if PortableDir != "" {
+		return PortableDir
+	}
 	pd := os.Getenv("ProgramData")
 	if pd == "" {
 		pd = `C:\ProgramData`

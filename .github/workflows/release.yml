@@ -85,9 +85,11 @@ jobs:
           cp ZapretAuto.exe README.md dist/ZapretAuto/
           git archive --format=tar HEAD | tar -x -C dist/ZapretAuto
           (cd dist && zip -qr ZapretAuto.zip ZapretAuto)
+          ./build.sh portable
+          zip -q dist/ZapretAuto-Portable.zip ZapretAuto-Portable.exe
           CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -trimpath -o dist/zapretauto-macos-preview ./cmd/macos-preview
           (cd dist && zip -q ZapretAuto-macOS-arm64-experimental.zip zapretauto-macos-preview)
-          sha256sum ZapretAuto.exe dist/ZapretAuto.zip dist/ZapretAuto-macOS-arm64-experimental.zip
+          sha256sum ZapretAuto.exe dist/ZapretAuto.zip dist/ZapretAuto-Portable.zip dist/ZapretAuto-macOS-arm64-experimental.zip
 
       - name: Release notes
         env:
@@ -116,7 +118,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.ver.outputs.tag }}
         run: |
-          gh release create "$TAG" ZapretAuto.exe dist/ZapretAuto.zip dist/ZapretAuto-macOS-arm64-experimental.zip \
+          gh release create "$TAG" "ZapretAuto.exe#Установщик Windows x64" dist/ZapretAuto.zip dist/ZapretAuto-Portable.zip dist/ZapretAuto-macOS-arm64-experimental.zip \
             --target "$GITHUB_SHA" \
             --title "ZapretAuto $TAG" \
             --notes-file dist/notes.md

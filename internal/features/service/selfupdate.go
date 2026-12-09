@@ -36,7 +36,7 @@ func latestAppVersion() (string, error) {
 // selfUpdate скачивает новый ZapretAuto.exe, подменяет установленный и
 // перезапускает службу через отдельный процесс. Возвращает true, если обновление началось.
 func selfUpdate() bool {
-	if buildinfo.Version == "dev" {
+	if buildinfo.Version == "dev" || paths.PortableDir != "" {
 		return false
 	}
 	tag, err := latestAppVersion()

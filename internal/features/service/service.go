@@ -3,6 +3,7 @@
 package service
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -36,6 +37,12 @@ type handler struct{}
 
 func (handler) Execute(_ []string, r <-chan svc.ChangeRequest, s chan<- svc.Status) (bool, uint32) {
 	s <- svc.Status{State: svc.StartPending}
+	mutex, err := reserveEngine()
+	if err != nil {
+		logging.Printf("запуск службы: %v", err)
+		return true, 1
+	}
+	defer windows.CloseHandle(mutex)
 	eng := newEngine()
 	stop := make(chan struct{})
 	done := make(chan struct{})
@@ -104,12 +111,44 @@ func RunConsole() {
 		fmt.Println("Служба ZapretAuto уже работает. Сначала: ZapretAuto.exe uninstall")
 		return
 	}
+	if err := runForeground(); err != nil {
+		fmt.Println(err)
+	}
+}
+
+// RunPortable uses the same engine as the service and keeps it in the foreground.
+func RunPortable() error {
+	if info := Query(); info.Installed && info.State != windows.SERVICE_STOPPED {
+		return errors.New("сначала отключите ZapretAuto в установленной версии")
+	}
+	return runForeground()
+}
+
+func runForeground() error {
+	mutex, err := reserveEngine()
+	if err != nil {
+		return err
+	}
+	defer windows.CloseHandle(mutex)
+
 	logging.EnableConsole()
-	stop := make(chan struct{})
-	ch := make(chan os.Signal, 1)
-	signal.Notify(ch, os.Interrupt)
-	go func() { <-ch; close(stop) }()
-	newEngine().Run(stop)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	newEngine().Run(ctx.Done())
+	return nil
+}
+
+// The portable process and the Windows service share the WinDivert driver.
+func reserveEngine() (windows.Handle, error) {
+	name := windows.StringToUTF16Ptr(`Global\ZapretAutoEngine`)
+	mutex, err := windows.CreateMutex(nil, false, name)
+	if err != nil {
+		if mutex != 0 {
+			windows.CloseHandle(mutex)
+		}
+		return 0, fmt.Errorf("другой экземпляр ZapretAuto использует движок или не удалось получить доступ: %w", err)
+	}
+	return mutex, nil
 }
 
 func Install() error {

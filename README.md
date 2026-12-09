@@ -20,14 +20,23 @@
 <p align="center">
   <a href="https://github.com/DemonLibe/ZapretAuto-/releases/latest">Описание релиза</a>
   ·
-  <a href="https://github.com/DemonLibe/ZapretAuto-/releases/latest/download/ZapretAuto.zip">ZIP-архив</a>
+  <a href="https://github.com/DemonLibe/ZapretAuto-/releases/latest/download/ZapretAuto-Portable.zip">Portable для Windows</a>
   ·
   <a href="CHANGELOG.md">Что нового</a>
   ·
   <a href="https://github.com/DemonLibe/ZapretAuto-/actions/workflows/release.yml">Статус сборки</a>
 </p>
 
-## Быстрый старт
+## Установщик и Portable
+
+| Версия | Как работает |
+| --- | --- |
+| [Установщик EXE](https://github.com/DemonLibe/ZapretAuto-/releases/latest/download/ZapretAuto.exe) | Устанавливает службу Windows, главное окно и значок в трее. Программа и движок обновляются автоматически. |
+| [Portable ZIP](https://github.com/DemonLibe/ZapretAuto-/releases/latest/download/ZapretAuto-Portable.zip) | Работает в консоли без установки службы ZapretAuto и автозапуска. Данные хранятся в папке `data` рядом с EXE. |
+
+Для Portable распакуйте архив в доступную для записи папку и запустите `ZapretAuto-Portable.exe`. Права администратора нужны для WinDivert. Для остановки нажмите **Ctrl+C**. Portable обновляет движок автоматически, а обновление самой утилиты устанавливается заменой EXE при сохранении папки `data`.
+
+## Быстрый старт с установщиком
 
 1. Скачайте [ZapretAuto.exe](https://github.com/DemonLibe/ZapretAuto-/releases/latest/download/ZapretAuto.exe) и запустите его.
 2. Подтвердите запрос Windows на права администратора.

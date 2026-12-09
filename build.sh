@@ -8,4 +8,18 @@ WINRES=$(command -v go-winres || echo "$(go env GOPATH)/bin/go-winres")
 if [ -x "$WINRES" ]; then
   "$WINRES" make --in winres/winres.json --arch amd64 --product-version "${NUM:-0.0.0}" --file-version "${NUM:-0.0.0}"
 fi
-GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -H windowsgui -X main.appVersion=$VERSION" -o ZapretAuto.exe .
+case "${1:-installer}" in
+  installer)
+    OUTPUT=ZapretAuto.exe
+    EDITION_FLAGS="-H windowsgui"
+    ;;
+  portable)
+    OUTPUT=ZapretAuto-Portable.exe
+    EDITION_FLAGS="-X main.edition=portable"
+    ;;
+  *)
+    echo "Использование: $0 [installer|portable]" >&2
+    exit 2
+    ;;
+esac
+GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w $EDITION_FLAGS -X main.appVersion=$VERSION" -o "$OUTPUT" .
