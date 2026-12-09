@@ -127,3 +127,47 @@ func TestLatestVersionLive(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestFlowseal2Release(t *testing.T) {
+	root := t.TempDir()
+	bin := filepath.Join(root, "bin")
+	if err := os.Mkdir(bin, 0755); err != nil {
+		t.Fatal(err)
+	}
+	engine := filepath.Join(bin, "winws2.exe")
+	if err := os.WriteFile(engine, []byte("fixture"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	strategy := `start "zapret" /min "%BIN%winws2.exe" --wf-tcp-out=443,%GameFilterTCP% %YoutubeWSOptions% ^
+
+--lua-init=@"%LUA%blobs.lua" ^
+
+%YoutubeWSProfile% ^
+--name="Last profile" --filter-tcp=443
+`
+	if err := os.WriteFile(filepath.Join(root, "general.bat"), []byte(strategy), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	if found, err := findReleaseRoot(root); err != nil || found != root {
+		t.Fatalf("findReleaseRoot = %q, %v", found, err)
+	}
+	if got, err := WinwsPath(root); err != nil || got != engine {
+		t.Fatalf("WinwsPath = %q, %v", got, err)
+	}
+	args, err := ParseStrategy(root, "general", GameFilterFor("disabled", "", ""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	joined := strings.Join(args, "\n")
+	for _, want := range []string{
+		"--wf-tcp-out=443,12",
+		"--lua-init=@" + filepath.Join(root, "lua", "blobs.lua"),
+		"--name=GooglevideoWS",
+		"--name=Last profile",
+	} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("quoted strategy is missing %q in %q", want, args)
+		}
+	}
+}

@@ -292,27 +292,41 @@ func unzip(src, dst string) error {
 	return nil
 }
 
-// findReleaseRoot ищет папку с bin\winws.exe (в архиве она обычно вложена в
-// zapret-discord-youtube-X.Y.Z\).
+// findReleaseRoot ищет распакованный релиз с движком и стратегиями.
 func findReleaseRoot(dir string) (string, error) {
 	var found string
-	_ = filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
-		if err != nil || found != "" {
-			return nil
+	err := filepath.WalkDir(dir, func(path string, entry os.DirEntry, err error) error {
+		if err != nil {
+			return err
 		}
-		if !d.IsDir() && strings.EqualFold(d.Name(), "winws.exe") && strings.EqualFold(filepath.Base(filepath.Dir(p)), "bin") {
-			found = filepath.Dir(filepath.Dir(p))
+		if entry.IsDir() && IsValidRelease(path) {
+			found = path
+			return filepath.SkipAll
 		}
 		return nil
 	})
-	if found == "" || !IsValidRelease(found) {
-		return "", errors.New("в архиве нет bin\\winws.exe или стратегий")
+	if err != nil {
+		return "", err
+	}
+	if found == "" {
+		return "", errors.New("в архиве нет bin\\winws2.exe, bin\\winws.exe или стратегий")
 	}
 	return found, nil
 }
 
+// WinwsPath возвращает путь к движку установленного релиза.
+func WinwsPath(dir string) (string, error) {
+	for _, name := range []string{"winws2.exe", "winws.exe"} {
+		path := filepath.Join(dir, "bin", name)
+		if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() {
+			return path, nil
+		}
+	}
+	return "", fmt.Errorf("движок zapret не найден в %s", filepath.Join(dir, "bin"))
+}
+
 func IsValidRelease(dir string) bool {
-	if _, err := os.Stat(filepath.Join(dir, "bin", "winws.exe")); err != nil {
+	if _, err := WinwsPath(dir); err != nil {
 		return false
 	}
 	names, err := ListStrategies(dir)
@@ -363,7 +377,7 @@ func copyDir(src, dst string) error {
 		if d.IsDir() {
 			return os.MkdirAll(t, 0o755)
 		}
-		if strings.EqualFold(filepath.Ext(p), ".exe") && !strings.EqualFold(d.Name(), "winws.exe") {
+		if strings.EqualFold(filepath.Ext(p), ".exe") && !strings.EqualFold(d.Name(), "winws.exe") && !strings.EqualFold(d.Name(), "winws2.exe") {
 			return nil // не тащим сам ZapretAuto.exe и прочие exe
 		}
 		return CopyFile(p, t)

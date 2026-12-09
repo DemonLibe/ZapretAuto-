@@ -60,14 +60,18 @@ func ParseStrategy(root, name string, gf GameFilter) ([]string, error) {
 	// Собираем команду winws.exe вместе со строками-продолжениями (оканчиваются на ^).
 	var cmd strings.Builder
 	capture := false
+	engine := regexp.MustCompile(`(?i)winws2?\.exe"`)
 	for _, line := range strings.Split(text, "\n") {
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
 		if !capture {
-			i := strings.Index(strings.ToLower(line), `winws.exe"`)
-			if i < 0 {
+			match := engine.FindStringIndex(line)
+			if match == nil {
 				continue
 			}
 			capture = true
-			line = line[i+len(`winws.exe"`):]
+			line = line[match[1]:]
 		}
 		trimmed := strings.TrimRight(line, " \t")
 		cont := strings.HasSuffix(trimmed, "^")
@@ -78,16 +82,21 @@ func ParseStrategy(root, name string, gf GameFilter) ([]string, error) {
 		}
 	}
 	if !capture {
-		return nil, fmt.Errorf("в %s.bat не найден запуск winws.exe", name)
+		return nil, fmt.Errorf("в %s.bat не найден запуск движка zapret", name)
 	}
 
 	sep := string(os.PathSeparator)
 	vars := map[string]string{
-		"BIN":           filepath.Join(root, "bin") + sep,
-		"LISTS":         filepath.Join(root, "lists") + sep,
-		"GAMEFILTER":    gf.TCP,
-		"GAMEFILTERTCP": gf.TCP,
-		"GAMEFILTERUDP": gf.UDP,
+		"BIN":   filepath.Join(root, "bin") + sep,
+		"LISTS": filepath.Join(root, "lists") + sep,
+		"LUA":   filepath.Join(root, "lua") + sep,
+		// Flowseal 2.0 использует эти подстановки для профиля Google Video.
+		// Значения соответствуют режиму ws-disorder по умолчанию в service.bat.
+		"YOUTUBEWSOPTIONS": `--wf-tcp-empty=1 --ipcache-hostname=1 --lua-init=@"` + filepath.Join(root, "lua", "wssize-compensate.lua") + `" --lua-init=@"` + filepath.Join(root, "lua", "wssize-retry.lua") + `"`,
+		"YOUTUBEWSPROFILE": "--name=GooglevideoWS --filter-tcp=443 --hostlist-domains=googlevideo.com --payload=all --in-range=-s1 --lua-desync=wssize_first_retry --lua-desync=wssize_compensate --in-range=x --lua-desync=wssize:wsize=1:scale=1 --payload=tls_client_hello --lua-desync=multidisorder:pos=1,midsld-1:ip_id=zero --new",
+		"GAMEFILTER":       gf.TCP,
+		"GAMEFILTERTCP":    gf.TCP,
+		"GAMEFILTERUDP":    gf.UDP,
 	}
 	expanded := regexp.MustCompile(`%([A-Za-z_][A-Za-z0-9_]*)%`).ReplaceAllStringFunc(cmd.String(), func(m string) string {
 		if v, ok := vars[strings.ToUpper(m[1:len(m)-1])]; ok {
@@ -98,7 +107,7 @@ func ParseStrategy(root, name string, gf GameFilter) ([]string, error) {
 
 	args := splitArgs(expanded)
 	if len(args) == 0 {
-		return nil, fmt.Errorf("в %s.bat пустая команда winws.exe", name)
+		return nil, fmt.Errorf("в %s.bat пустая команда движка zapret", name)
 	}
 	for _, a := range args {
 		if strings.Contains(a, "%") {

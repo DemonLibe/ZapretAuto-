@@ -70,7 +70,10 @@ func (e *Engine) Run(stop <-chan struct{}) {
 	// 1. Убедиться, что zapret скачан.
 	for wait := time.Minute; !e.ensureRelease(); wait = min(wait*2, 30*time.Minute) {
 		e.setStatus("Не удалось скачать zapret")
-		logging.Printf("zapret ещё не скачан (нет интернета или антивирус удалил winws.exe — добавьте %s в исключения), повтор через %v", paths.DataDir(), wait)
+		logging.Printf("релиз zapret ещё не подготовлен, повтор через %v", wait)
+		if selfUpdate() {
+			return
+		}
 		select {
 		case <-stop:
 			return
@@ -458,9 +461,12 @@ func (e *Engine) startWinws(name string) error {
 	}
 	killStrayWinws()
 
-	bin := filepath.Join(root, "bin")
-	cmd := exec.Command(filepath.Join(bin, "winws.exe"), args...)
-	cmd.Dir = bin
+	engine, err := release.WinwsPath(root)
+	if err != nil {
+		return err
+	}
+	cmd := exec.Command(engine, args...)
+	cmd.Dir = filepath.Dir(engine)
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: createNoWindow}
 	if err := cmd.Start(); err != nil {
 		return err
@@ -547,7 +553,11 @@ func unloadWinDivert() {
 	}
 }
 
-func killStrayWinws() { _ = runHidden("taskkill", "/IM", "winws.exe", "/F") }
+func killStrayWinws() {
+	for _, name := range []string{"winws2.exe", "winws.exe"} {
+		_ = runHidden("taskkill", "/IM", name, "/F")
+	}
+}
 
 // enableTCPTimestamps — то же, что :tcp_enable в service.bat (нужно для --dpi-desync-fooling=ts).
 func enableTCPTimestamps() {
