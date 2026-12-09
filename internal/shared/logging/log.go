@@ -1,4 +1,4 @@
-package main
+package logging
 
 import (
 	"fmt"
@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"sync"
 	"time"
+
+	"zapretauto/internal/shared/paths"
 )
 
 var (
@@ -14,14 +16,20 @@ var (
 )
 
 // logf пишет в %ProgramData%\ZapretAuto\zapretauto.log (лог ротируется при 1 МБ).
-func logf(format string, a ...any) {
+func EnableConsole() {
+	logMu.Lock()
+	defer logMu.Unlock()
+	logConsole = true
+}
+
+func Printf(format string, a ...any) {
 	logMu.Lock()
 	defer logMu.Unlock()
 	line := time.Now().Format("2006-01-02 15:04:05 ") + fmt.Sprintf(format, a...) + "\r\n"
 	if logConsole {
 		fmt.Print(line)
 	}
-	p := logPath()
+	p := paths.LogPath()
 	_ = os.MkdirAll(filepath.Dir(p), 0o755)
 	if fi, err := os.Stat(p); err == nil && fi.Size() > 1<<20 {
 		_ = os.Rename(p, p+".old")

@@ -1,6 +1,6 @@
 //go:build windows
 
-package main
+package desktop
 
 import (
 	"fmt"
@@ -12,6 +12,12 @@ import (
 	. "github.com/lxn/walk/declarative"
 	"github.com/lxn/win"
 	"golang.org/x/sys/windows"
+
+	"zapretauto/internal/entities/settings"
+	"zapretauto/internal/features/service"
+	"zapretauto/internal/shared/buildinfo"
+	"zapretauto/internal/shared/paths"
+	"zapretauto/internal/shared/windowsui"
 )
 
 const windowTitle = "ZapretAuto"
@@ -46,7 +52,7 @@ type appWindow struct {
 
 // runGUI показывает окно программы со значком в трее. hidden — запуск сразу в трей (автозагрузка).
 // Второй экземпляр не запускается — показывается уже открытое окно.
-func runGUI(hidden bool) {
+func Run(hidden bool) {
 	name, _ := windows.UTF16PtrFromString("Local\\ZapretAutoWindow")
 	if _, err := windows.CreateMutex(nil, false, name); err == windows.ERROR_ALREADY_EXISTS {
 		if hidden {
@@ -113,7 +119,7 @@ func runGUI(hidden bool) {
 		},
 	}.Create()
 	if err != nil {
-		messageBox("ZapretAuto", "Не удалось открыть окно: "+err.Error(), true)
+		windowsui.MessageBox("ZapretAuto", "Не удалось открыть окно: "+err.Error(), true)
 		return
 	}
 
@@ -136,7 +142,7 @@ func runGUI(hidden bool) {
 	// Открыли окно — сразу проверяем обновления, если давно не проверяли.
 	// При автозагрузке (hidden) это делает сама служба при старте.
 	if !hidden {
-		if st := loadState(); time.Since(st.LastCheck) > 10*time.Minute && requestUpdateCheck() == nil {
+		if st := settings.LoadState(); time.Since(st.LastCheck) > 10*time.Minute && service.RequestUpdateCheck() == nil {
 			a.updates.SetText("Проверяю обновления…")
 		}
 	}
@@ -236,8 +242,8 @@ func (a *appWindow) refresh() {
 	if a.busy {
 		return
 	}
-	info := queryService()
-	st := loadState()
+	info := service.Query()
+	st := settings.LoadState()
 
 	a.autostart.SetEnabled(info.Installed)
 	a.autostart.SetChecked(info.Autostart)
@@ -247,7 +253,7 @@ func (a *appWindow) refresh() {
 		a.setStatus("○ Не установлен", colorOff, "Нажмите «Установить», чтобы включить обход блокировок.")
 		a.toggle.SetText("Установить")
 	case info.State == windows.SERVICE_RUNNING && st.Status == "":
-		a.setStatus("● Работает", colorOK, "Discord и YouTube открываются. Окно можно закрыть.")
+		a.setStatus("● Работает", colorOK, "Проверка доступности прошла. Окно можно закрыть.")
 		a.toggle.SetText("Выключить")
 	case info.State == windows.SERVICE_RUNNING || info.State == windows.SERVICE_START_PENDING:
 		msg := st.Status
@@ -255,7 +261,9 @@ func (a *appWindow) refresh() {
 			msg = "Запускается…"
 		}
 		detail := "Это займёт от нескольких секунд до пары минут."
-		if strings.HasPrefix(msg, "Не ") {
+		if msg == service.TargetsUnavailable {
+			detail = ""
+		} else if strings.HasPrefix(msg, "Не ") {
 			detail = "Выключите VPN и другие обходы, проверьте антивирус."
 		}
 		a.setStatus("◌ "+msg, colorBusy, detail)
@@ -289,7 +297,7 @@ func (a *appWindow) refresh() {
 	}
 	if a.sawIdle && a.okTicks == 3 && a.mw.Visible() {
 		a.sawIdle = false
-		a.hideToTray("ZapretAuto работает ✔", "Discord и YouTube открываются. Программа свернулась сюда — нажмите на значок, чтобы открыть.")
+		a.hideToTray("ZapretAuto работает ✔", "Проверка доступности прошла. Нажмите на значок, чтобы открыть окно.")
 	}
 
 	var parts []string
@@ -299,13 +307,13 @@ func (a *appWindow) refresh() {
 	if st.Strategy != "" {
 		parts = append(parts, "настройка «"+st.Strategy+"»")
 	}
-	parts = append(parts, "программа "+strings.TrimPrefix(appVersion, "v"))
+	parts = append(parts, "программа "+strings.TrimPrefix(buildinfo.Version, "v"))
 	a.info.SetText(strings.Join(parts, "  ·  "))
 	a.updates.SetText(updatesLine(st))
 }
 
 // updatesLine — когда проверялись обновления и что нашли.
-func updatesLine(st State) string {
+func updatesLine(st settings.State) string {
 	if st.LastCheck.IsZero() {
 		return "Обновления ещё не проверялись"
 	}
@@ -330,7 +338,7 @@ func updatesLine(st State) string {
 }
 
 func (a *appWindow) onCheckUpdates() {
-	if err := requestUpdateCheck(); err != nil {
+	if err := service.RequestUpdateCheck(); err != nil {
 		walk.MsgBox(a.mw, "ZapretAuto", err.Error(), walk.MsgBoxIconInformation)
 		return
 	}
@@ -355,7 +363,7 @@ func (a *appWindow) runBusy(label string, fn func() error) {
 			a.busy = false
 			a.toggle.SetEnabled(true)
 			a.refresh()
-			if err != nil && err != errCancelled {
+			if err != nil && err != service.ErrCancelled {
 				walk.MsgBox(a.mw, "ZapretAuto", err.Error(), walk.MsgBoxIconError)
 			}
 		})
@@ -363,13 +371,13 @@ func (a *appWindow) runBusy(label string, fn func() error) {
 }
 
 func (a *appWindow) onToggle() {
-	info := queryService()
+	info := service.Query()
 	switch {
 	case !info.Installed:
-		a.runBusy("Устанавливаю…", installFromUI)
+		a.runBusy("Устанавливаю…", service.InstallInteractive)
 	case info.State == windows.SERVICE_RUNNING || info.State == windows.SERVICE_START_PENDING:
 		a.runBusy("Выключаю…", func() error {
-			if err := stopServiceUser(); err != nil {
+			if err := service.Stop(); err != nil {
 				return fmt.Errorf("не удалось выключить: %w", err)
 			}
 			waitState(windows.SERVICE_STOPPED, 30*time.Second)
@@ -377,7 +385,7 @@ func (a *appWindow) onToggle() {
 		})
 	default:
 		a.runBusy("Включаю…", func() error {
-			if err := startServiceUser(); err != nil {
+			if err := service.Start(); err != nil {
 				return fmt.Errorf("не удалось включить: %w", err)
 			}
 			waitState(windows.SERVICE_RUNNING, 15*time.Second)
@@ -391,8 +399,8 @@ func (a *appWindow) onToggle() {
 func (a *appWindow) onExit() {
 	a.showWindow()
 	a.runBusy("Выключаю и закрываю…", func() error {
-		if queryService().State != windows.SERVICE_STOPPED {
-			if err := stopServiceUser(); err == errCancelled {
+		if service.Query().State != windows.SERVICE_STOPPED {
+			if err := service.Stop(); err == service.ErrCancelled {
 				return err // отказались от запроса прав — ничего не закрываем
 			} else if err != nil {
 				return fmt.Errorf("не удалось выключить обход: %w", err)
@@ -409,7 +417,7 @@ func (a *appWindow) onExit() {
 
 func (a *appWindow) onAutostart() {
 	on := a.autostart.Checked()
-	a.runBusy("Сохраняю…", func() error { return setAutostartUser(on) })
+	a.runBusy("Сохраняю…", func() error { return service.SetAutostartInteractive(on) })
 }
 
 func (a *appWindow) onUninstall() {
@@ -419,7 +427,7 @@ func (a *appWindow) onUninstall() {
 		return
 	}
 	a.runBusy("Удаляю…", func() error {
-		err := runElevatedWait("uninstall")
+		err := service.RunElevatedWait("uninstall")
 		if err == nil {
 			a.mw.Synchronize(func() {
 				a.quitting = true
@@ -432,12 +440,12 @@ func (a *appWindow) onUninstall() {
 
 func waitState(want uint32, timeout time.Duration) {
 	for end := time.Now().Add(timeout); time.Now().Before(end); time.Sleep(300 * time.Millisecond) {
-		if queryService().State == want {
+		if service.Query().State == want {
 			return
 		}
 	}
 }
 
 func openLog() {
-	_ = exec.Command("notepad.exe", logPath()).Start()
+	_ = exec.Command("notepad.exe", paths.LogPath()).Start()
 }

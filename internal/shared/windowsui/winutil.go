@@ -1,27 +1,26 @@
 //go:build windows
 
-package main
+package windowsui
 
 import (
 	"os"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
-	"golang.org/x/sys/windows/registry"
 )
 
-func isAdmin() bool {
+func IsAdmin() bool {
 	return windows.GetCurrentProcessToken().IsElevated()
 }
 
-func askYesNo(title, text string) bool {
+func AskYesNo(title, text string) bool {
 	t, _ := windows.UTF16PtrFromString(title)
 	m, _ := windows.UTF16PtrFromString(text)
 	r, _ := windows.MessageBox(0, m, t, windows.MB_YESNO|windows.MB_ICONQUESTION|windows.MB_SETFOREGROUND|windows.MB_TOPMOST)
 	return r == 6 // IDYES
 }
 
-func messageBox(title, text string, isError bool) {
+func MessageBox(title, text string, isError bool) {
 	t, _ := windows.UTF16PtrFromString(title)
 	m, _ := windows.UTF16PtrFromString(text)
 	flags := uint32(windows.MB_OK | windows.MB_ICONINFORMATION)
@@ -38,7 +37,7 @@ var (
 
 // attachConsole: exe собран как GUI (без мигающего окна консоли при двойном клике),
 // поэтому для консольных команд подключаемся к консоли, из которой нас запустили.
-func attachConsole() {
+func AttachConsole() {
 	const attachParentProcess = ^uintptr(0) // (DWORD)-1
 	if r, _, _ := procAttachConsole.Call(attachParentProcess); r == 0 {
 		return
@@ -52,7 +51,7 @@ func attachConsole() {
 var procMessageBoxTimeout = windows.NewLazySystemDLL("user32.dll").NewProc("MessageBoxTimeoutW")
 
 // notify показывает информационное окно, которое само закрывается через 8 секунд.
-func notify(text string) {
+func Notify(text string) {
 	t, _ := windows.UTF16PtrFromString("ZapretAuto")
 	m, _ := windows.UTF16PtrFromString(text)
 	const flags = windows.MB_OK | windows.MB_ICONINFORMATION | windows.MB_SETFOREGROUND | windows.MB_TOPMOST
@@ -61,15 +60,4 @@ func notify(text string) {
 		return
 	}
 	procMessageBoxTimeout.Call(0, uintptr(unsafe.Pointer(m)), uintptr(unsafe.Pointer(t)), flags, 0, 8000)
-}
-
-// installedVersion — версия установленного ZapretAuto (из «Приложений»), "" если не установлен.
-func installedVersion() string {
-	k, err := registry.OpenKey(registry.LOCAL_MACHINE, uninstallKey, registry.QUERY_VALUE)
-	if err != nil {
-		return ""
-	}
-	defer k.Close()
-	v, _, _ := k.GetStringValue("DisplayVersion")
-	return v
 }

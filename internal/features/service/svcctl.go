@@ -1,6 +1,6 @@
 //go:build windows
 
-package main
+package service
 
 import (
 	"errors"
@@ -14,6 +14,9 @@ import (
 	"golang.org/x/sys/windows/registry"
 	"golang.org/x/sys/windows/svc"
 	"golang.org/x/sys/windows/svc/mgr"
+
+	"zapretauto/internal/shared/logging"
+	"zapretauto/internal/shared/paths"
 )
 
 // Пользовательские коды управления: включить/выключить автозапуск, пока служба работает.
@@ -39,7 +42,7 @@ func allowUsersStartStop(s *mgr.Service) {
 	}
 	if err := windows.SetSecurityInfo(s.Handle, windows.SE_SERVICE, windows.DACL_SECURITY_INFORMATION,
 		nil, nil, dacl, nil); err != nil {
-		logf("права службы: %v", err)
+		logging.Printf("права службы: %v", err)
 	}
 }
 
@@ -50,7 +53,7 @@ type ServiceInfo struct {
 	Autostart bool
 }
 
-func queryService() ServiceInfo {
+func Query() ServiceInfo {
 	var info ServiceInfo
 	scm, err := windows.OpenSCManager(nil, nil, windows.SC_MANAGER_CONNECT)
 	if err != nil {
@@ -81,7 +84,7 @@ func queryService() ServiceInfo {
 	return info
 }
 
-func serviceRunning() bool { return queryService().State == windows.SERVICE_RUNNING }
+func serviceRunning() bool { return Query().State == windows.SERVICE_RUNNING }
 
 // openServiceAs открывает службу с нужными правами без mgr.Connect (тот требует прав администратора).
 func openServiceAs(access uint32) (windows.Handle, func(), error) {
@@ -99,7 +102,7 @@ func openServiceAs(access uint32) (windows.Handle, func(), error) {
 }
 
 // startServiceUser/stopServiceUser работают из обычного окна; при отказе в доступе — через UAC.
-func startServiceUser() error {
+func Start() error {
 	h, done, err := openServiceAs(windows.SERVICE_START)
 	if err == nil {
 		defer done()
@@ -109,12 +112,12 @@ func startServiceUser() error {
 		}
 	}
 	if errors.Is(err, windows.ERROR_ACCESS_DENIED) {
-		return runElevatedWait("start")
+		return RunElevatedWait("start")
 	}
 	return err
 }
 
-func stopServiceUser() error {
+func Stop() error {
 	h, done, err := openServiceAs(windows.SERVICE_STOP)
 	if err == nil {
 		defer done()
@@ -125,13 +128,13 @@ func stopServiceUser() error {
 		}
 	}
 	if errors.Is(err, windows.ERROR_ACCESS_DENIED) {
-		return runElevatedWait("stop")
+		return RunElevatedWait("stop")
 	}
 	return err
 }
 
 // requestUpdateCheck просит работающую службу проверить обновления сейчас (без UAC).
-func requestUpdateCheck() error {
+func RequestUpdateCheck() error {
 	if !serviceRunning() {
 		return errors.New("обход выключен — включите его, и обновления проверятся автоматически")
 	}
@@ -146,7 +149,7 @@ func requestUpdateCheck() error {
 
 // setAutostartUser: если служба работает — просит её саму сменить тип запуска (без UAC),
 // иначе меняет через UAC.
-func setAutostartUser(on bool) error {
+func SetAutostartInteractive(on bool) error {
 	code := uint32(ctlAutostartOff)
 	arg := "off"
 	if on {
@@ -158,18 +161,18 @@ func setAutostartUser(on bool) error {
 			defer done()
 			var st windows.SERVICE_STATUS
 			if err = windows.ControlService(h, code, &st); err == nil {
-				for i := 0; i < 20 && queryService().Autostart != on; i++ {
+				for i := 0; i < 20 && Query().Autostart != on; i++ {
 					time.Sleep(100 * time.Millisecond)
 				}
 				return nil
 			}
 		}
 	}
-	return runElevatedWait("autostart " + arg)
+	return RunElevatedWait("autostart " + arg)
 }
 
 // setAutostart меняет только тип запуска службы (нужны права администратора или SYSTEM).
-func setAutostart(on bool) error {
+func SetAutostart(on bool) error {
 	h, done, err := openServiceAs(windows.SERVICE_CHANGE_CONFIG)
 	if err != nil {
 		return err
@@ -184,7 +187,7 @@ func setAutostart(on bool) error {
 		return err
 	}
 	setTrayAutorun(on)
-	logf("автозапуск: %v", on)
+	logging.Printf("автозапуск: %v", on)
 	return nil
 }
 
@@ -194,12 +197,12 @@ const runKey = `Software\Microsoft\Windows\CurrentVersion\Run`
 func setTrayAutorun(on bool) {
 	k, _, err := registry.CreateKey(registry.LOCAL_MACHINE, runKey, registry.SET_VALUE)
 	if err != nil {
-		logf("автозагрузка значка: %v", err)
+		logging.Printf("автозагрузка значка: %v", err)
 		return
 	}
 	defer k.Close()
 	if on {
-		_ = k.SetStringValue("ZapretAuto", `"`+installedExe()+`" tray`)
+		_ = k.SetStringValue("ZapretAuto", `"`+paths.InstalledExe()+`" tray`)
 	} else {
 		_ = k.DeleteValue("ZapretAuto")
 	}
@@ -222,10 +225,10 @@ func shortcutPaths() []string {
 func createShortcuts() {
 	for _, p := range shortcutPaths() {
 		script := "$s=(New-Object -ComObject WScript.Shell).CreateShortcut('" + p + "');" +
-			"$s.TargetPath='" + installedExe() + "';$s.WorkingDirectory='" + os.Getenv("SystemRoot") + "';" +
-			"$s.IconLocation='" + installedExe() + ",0';$s.Description='Discord и YouTube без блокировок';$s.Save()"
+			"$s.TargetPath='" + paths.InstalledExe() + "';$s.WorkingDirectory='" + os.Getenv("SystemRoot") + "';" +
+			"$s.IconLocation='" + paths.InstalledExe() + ",0';$s.Description='Discord и YouTube без блокировок';$s.Save()"
 		if err := runHidden("powershell", "-NoProfile", "-NonInteractive", "-Command", script); err != nil {
-			logf("ярлык %s: %v", p, err)
+			logging.Printf("ярлык %s: %v", p, err)
 		}
 	}
 }
@@ -237,7 +240,7 @@ func removeShortcuts() {
 }
 
 // runElevatedWait запускает этот же exe с аргументами через UAC и ждёт завершения.
-func runElevatedWait(args string) error {
+func RunElevatedWait(args string) error {
 	exe, _ := os.Executable()
 	verb, _ := windows.UTF16PtrFromString("runas")
 	file, _ := windows.UTF16PtrFromString(exe)
@@ -251,7 +254,7 @@ func runElevatedWait(args string) error {
 	}
 	info.size = uint32(unsafe.Sizeof(*info))
 	if r, _, _ := procShellExecuteEx.Call(uintptr(unsafe.Pointer(info))); r == 0 || info.process == 0 {
-		return errCancelled // пользователь нажал «Нет» в окне UAC
+		return ErrCancelled // пользователь нажал «Нет» в окне UAC
 	}
 	defer windows.CloseHandle(info.process)
 	_, _ = windows.WaitForSingleObject(info.process, windows.INFINITE)
@@ -285,7 +288,7 @@ const seeMaskNoCloseProcess = 0x00000040
 
 var procShellExecuteEx = windows.NewLazySystemDLL("shell32.dll").NewProc("ShellExecuteExW")
 
-var errCancelled = errors.New("отменено")
+var ErrCancelled = errors.New("отменено")
 
 // killInstalledInstances закрывает запущенные копии установленного exe (значок в трее, окно),
 // кроме текущего процесса — чтобы при обновлении и удалении файл не был занят.
@@ -295,7 +298,7 @@ func killInstalledInstances() {
 		return
 	}
 	defer windows.CloseHandle(snap)
-	target := strings.ToLower(filepath.Clean(installedExe()))
+	target := strings.ToLower(filepath.Clean(paths.InstalledExe()))
 	self := uint32(os.Getpid())
 	var pe windows.ProcessEntry32
 	pe.Size = uint32(unsafe.Sizeof(pe))

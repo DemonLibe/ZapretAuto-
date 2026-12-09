@@ -1,6 +1,6 @@
 //go:build windows
 
-package main
+package service
 
 import (
 	"errors"
@@ -17,6 +17,13 @@ import (
 	"golang.org/x/sys/windows/registry"
 	"golang.org/x/sys/windows/svc"
 	"golang.org/x/sys/windows/svc/mgr"
+
+	"zapretauto/internal/entities/release"
+	"zapretauto/internal/entities/settings"
+	"zapretauto/internal/shared/buildinfo"
+	"zapretauto/internal/shared/logging"
+	"zapretauto/internal/shared/paths"
+	"zapretauto/internal/shared/windowsui"
 )
 
 // Пользовательские коды управления службой (128–255).
@@ -54,8 +61,8 @@ func (handler) Execute(_ []string, r <-chan svc.ChangeRequest, s chan<- svc.Stat
 		case ctlAutostartOn, ctlAutostartOff:
 			on := c.Cmd == ctlAutostartOn
 			go func() {
-				if err := setAutostart(on); err != nil {
-					logf("автозапуск: %v", err)
+				if err := SetAutostart(on); err != nil {
+					logging.Printf("автозапуск: %v", err)
 				}
 			}()
 		}
@@ -63,15 +70,33 @@ func (handler) Execute(_ []string, r <-chan svc.ChangeRequest, s chan<- svc.Stat
 	return false, 0
 }
 
-func runService() {
+func SetRunning(running bool) error {
+	m, err := mgr.Connect()
+	if err != nil {
+		return err
+	}
+	defer m.Disconnect()
+	s, err := m.OpenService(serviceName)
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+	if running {
+		return s.Start()
+	}
+	stopService(s)
+	return nil
+}
+
+func RunService() {
 	if err := svc.Run(serviceName, handler{}); err != nil {
-		logf("служба: %v", err)
+		logging.Printf("служба: %v", err)
 	}
 }
 
-func runConsole() {
-	attachConsole()
-	if !isAdmin() {
+func RunConsole() {
+	windowsui.AttachConsole()
+	if !windowsui.IsAdmin() {
 		fmt.Println("Нужны права администратора.")
 		return
 	}
@@ -79,7 +104,7 @@ func runConsole() {
 		fmt.Println("Служба ZapretAuto уже работает. Сначала: ZapretAuto.exe uninstall")
 		return
 	}
-	logConsole = true
+	logging.EnableConsole()
 	stop := make(chan struct{})
 	ch := make(chan os.Signal, 1)
 	signal.Notify(ch, os.Interrupt)
@@ -87,15 +112,15 @@ func runConsole() {
 	newEngine().Run(stop)
 }
 
-func install() error {
+func Install() error {
 	self, err := os.Executable()
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(dataDir(), 0o755); err != nil {
+	if err := os.MkdirAll(paths.DataDir(), 0o755); err != nil {
 		return err
 	}
-	logf("установка из %s", self)
+	logging.Printf("установка из %s", self)
 
 	m, err := mgr.Connect()
 	if err != nil {
@@ -105,7 +130,7 @@ func install() error {
 
 	// Остановить старую копию, чтобы можно было перезаписать exe. Её тип запуска сохраняем.
 	startType := uint32(0)
-	if prev := queryService(); prev.Installed {
+	if prev := Query(); prev.Installed {
 		startType = mgr.StartManual
 		if prev.Autostart {
 			startType = mgr.StartAutomatic
@@ -120,26 +145,26 @@ func install() error {
 
 	// Оригинальная служба "zapret" из service.bat конфликтует (обе захватывают трафик через WinDivert).
 	if s, err := m.OpenService("zapret"); err == nil {
-		logf("удаляю старую службу zapret (из service.bat), чтобы не было конфликта")
+		logging.Printf("удаляю старую службу zapret (из service.bat), чтобы не было конфликта")
 		stopService(s)
 		_ = s.Delete()
 		s.Close()
 	}
 	killStrayWinws()
 
-	if !strings.EqualFold(filepath.Clean(self), filepath.Clean(installedExe())) {
+	if !strings.EqualFold(filepath.Clean(self), filepath.Clean(paths.InstalledExe())) {
 		// Значок в трее и окно старой версии держат exe — закрываем их, а сам файл
 		// переименовываем (это можно и с занятым файлом) и кладём новый рядом.
 		killInstalledInstances()
-		old := installedExe() + ".old"
+		old := paths.InstalledExe() + ".old"
 		_ = os.Remove(old)
-		if _, err := os.Stat(installedExe()); err == nil {
-			if err := os.Rename(installedExe(), old); err != nil {
+		if _, err := os.Stat(paths.InstalledExe()); err == nil {
+			if err := os.Rename(paths.InstalledExe(), old); err != nil {
 				return fmt.Errorf("замена exe: %w", err)
 			}
 		}
-		if err := copyFile(self, installedExe()); err != nil {
-			_ = os.Rename(old, installedExe())
+		if err := release.CopyFile(self, paths.InstalledExe()); err != nil {
+			_ = os.Rename(old, paths.InstalledExe())
 			return fmt.Errorf("копирование exe: %w", err)
 		}
 	}
@@ -147,12 +172,12 @@ func install() error {
 	// Если exe лежит в распакованной папке zapret — берём её как стартовую версию
 	// (работает даже без доступа к GitHub). Иначе служба скачает всё сама.
 	importNearby(filepath.Dir(self))
-	loadConfig() // создаёт config.json с настройками по умолчанию
+	settings.LoadConfig() // создаёт config.json с настройками по умолчанию
 
 	// Первая установка: автозапуск — только если пользователь согласен.
 	if startType != mgr.StartAutomatic && startType != mgr.StartManual {
 		startType = mgr.StartManual
-		if askYesNo("ZapretAuto",
+		if windowsui.AskYesNo("ZapretAuto",
 			"Запускать ZapretAuto автоматически при включении компьютера?\n\n"+
 				"Да — Discord и YouTube будут работать сразу после включения (рекомендуется).\n"+
 				"Нет — обход будет включаться, только когда вы откроете ZapretAuto и нажмёте «Включить».\n\n"+
@@ -161,7 +186,7 @@ func install() error {
 		}
 	}
 
-	s, err := m.CreateService(serviceName, installedExe(), mgr.Config{
+	s, err := m.CreateService(serviceName, paths.InstalledExe(), mgr.Config{
 		DisplayName:  displayName,
 		Description:  description,
 		StartType:    startType,
@@ -189,7 +214,7 @@ func install() error {
 	if err := s.Start(); err != nil {
 		return fmt.Errorf("запуск службы: %w", err)
 	}
-	logf("служба ZapretAuto %s установлена и запущена", appVersion)
+	logging.Printf("служба ZapretAuto %s установлена и запущена", buildinfo.Version)
 	return nil
 }
 
@@ -197,14 +222,14 @@ func install() error {
 // из-за чего обход молча перестаёт работать. Исключение — только для папки ZapretAuto.
 func addDefenderExclusion() {
 	if err := runHidden("powershell", "-NoProfile", "-NonInteractive", "-Command",
-		"Add-MpPreference -ExclusionPath '"+dataDir()+"'"); err != nil {
-		logf("исключение Защитника не добавлено (возможно, стоит другой антивирус): %v", err)
+		"Add-MpPreference -ExclusionPath '"+paths.DataDir()+"'"); err != nil {
+		logging.Printf("исключение Защитника не добавлено (возможно, стоит другой антивирус): %v", err)
 	}
 }
 
 func removeDefenderExclusion() {
 	_ = runHidden("powershell", "-NoProfile", "-NonInteractive", "-Command",
-		"Remove-MpPreference -ExclusionPath '"+dataDir()+"'")
+		"Remove-MpPreference -ExclusionPath '"+paths.DataDir()+"'")
 }
 
 // thirdPartyAV — установленные антивирусы, кроме Защитника Windows (по данным Центра безопасности).
@@ -234,8 +259,8 @@ func askThirdPartyAVExclusion() {
 	if len(avs) == 0 {
 		return
 	}
-	logf("найден антивирус: %s", strings.Join(avs, ", "))
-	_ = runHidden("powershell", "-NoProfile", "-NonInteractive", "-Command", "Set-Clipboard -Value '"+dataDir()+"'")
+	logging.Printf("найден антивирус: %s", strings.Join(avs, ", "))
+	_ = runHidden("powershell", "-NoProfile", "-NonInteractive", "-Command", "Set-Clipboard -Value '"+paths.DataDir()+"'")
 
 	steps := "Откройте антивирус → Настройки → Исключения → Добавить папку\n" +
 		"и вставьте путь (Ctrl+V)."
@@ -248,10 +273,10 @@ func askThirdPartyAVExclusion() {
 			break
 		}
 	}
-	messageBox("ZapretAuto — один шаг",
+	windowsui.MessageBox("ZapretAuto — один шаг",
 		"У вас установлен "+strings.Join(avs, ", ")+".\n"+
 			"Он может удалить файлы обхода блокировок, и тогда ничего не заработает.\n\n"+
-			"Добавьте папку в исключения (путь уже скопирован):\n"+dataDir()+"\n\n"+
+			"Добавьте папку в исключения (путь уже скопирован):\n"+paths.DataDir()+"\n\n"+
 			steps+"\n\nПотом нажмите OK.", false)
 }
 
@@ -262,16 +287,16 @@ const uninstallKey = `Software\Microsoft\Windows\CurrentVersion\Uninstall\Zapret
 func registerUninstallEntry() {
 	k, _, err := registry.CreateKey(registry.LOCAL_MACHINE, uninstallKey, registry.SET_VALUE)
 	if err != nil {
-		logf("запись в «Приложения»: %v", err)
+		logging.Printf("запись в «Приложения»: %v", err)
 		return
 	}
 	defer k.Close()
-	exe := installedExe()
+	exe := paths.InstalledExe()
 	_ = k.SetStringValue("DisplayName", "ZapretAuto — Discord и YouTube без блокировок")
-	_ = k.SetStringValue("DisplayVersion", strings.TrimPrefix(appVersion, "v"))
+	_ = k.SetStringValue("DisplayVersion", strings.TrimPrefix(buildinfo.Version, "v"))
 	_ = k.SetStringValue("Publisher", "DemonLibe")
 	_ = k.SetStringValue("DisplayIcon", exe)
-	_ = k.SetStringValue("InstallLocation", dataDir())
+	_ = k.SetStringValue("InstallLocation", paths.DataDir())
 	_ = k.SetStringValue("UninstallString", `"`+exe+`" uninstall`)
 	_ = k.SetStringValue("URLInfoAbout", "https://github.com/"+appRepo)
 	_ = k.SetDWordValue("NoModify", 1)
@@ -285,23 +310,23 @@ func importNearby(dir string) {
 		candidates = append(candidates, matches...)
 	}
 	for _, c := range candidates {
-		if ver, err := importLocalRelease(c); err == nil {
-			logf("взял локальную копию zapret %s из %s", ver, c)
+		if ver, err := release.ImportLocalRelease(c); err == nil {
+			logging.Printf("взял локальную копию zapret %s из %s", ver, c)
 			return
 		}
 	}
 }
 
-func uninstall() error {
+func Uninstall() error {
 	// Рабочая папка процесса не даёт удалить каталог — уходим из него.
 	_ = os.Chdir(os.Getenv("SystemRoot"))
 
 	// Запущенный exe не может удалить сам себя. Если удаление запущено из папки программы
 	// (например, из «Параметры → Приложения»), продолжаем из временной копии — тогда папка
 	// удаляется целиком сразу.
-	if isInstalledCopy() {
+	if IsInstalledCopy() {
 		tmp := filepath.Join(os.TempDir(), "ZapretAuto-uninstall.exe")
-		if err := copyFile(installedExe(), tmp); err == nil {
+		if err := release.CopyFile(paths.InstalledExe(), tmp); err == nil {
 			cmd := exec.Command(tmp, "uninstall")
 			cmd.Dir = os.Getenv("SystemRoot")
 			if err := cmd.Start(); err == nil {
@@ -341,19 +366,19 @@ func uninstall() error {
 	_ = registry.DeleteKey(registry.LOCAL_MACHINE, uninstallKey)
 
 	// Удаляем всю папку: версии zapret, настройки, логи и сам exe.
-	_ = os.RemoveAll(dataDir())
-	if _, err := os.Stat(dataDir()); err == nil {
+	_ = os.RemoveAll(paths.DataDir())
+	if _, err := os.Stat(paths.DataDir()); err == nil {
 		// Exe, из которого идёт удаление, сейчас запущен и сам себя стереть не может —
 		// дочищает скрытый cmd после выхода программы (и на всякий случай — при перезагрузке).
-		deleteAfterExit(dataDir())
-		for _, p := range []string{installedExe(), dataDir()} {
+		deleteAfterExit(paths.DataDir())
+		for _, p := range []string{paths.InstalledExe(), paths.DataDir()} {
 			if u, err := windows.UTF16PtrFromString(p); err == nil {
 				_ = windows.MoveFileEx(u, nil, windows.MOVEFILE_DELAY_UNTIL_REBOOT)
 			}
 		}
 	}
 	// Временная копия деинсталлятора удалится при следующей перезагрузке.
-	if self, err := os.Executable(); err == nil && !isInstalledCopy() &&
+	if self, err := os.Executable(); err == nil && !IsInstalledCopy() &&
 		strings.EqualFold(filepath.Dir(self), filepath.Clean(os.TempDir())) {
 		if u, err := windows.UTF16PtrFromString(self); err == nil {
 			_ = windows.MoveFileEx(u, nil, windows.MOVEFILE_DELAY_UNTIL_REBOOT)
@@ -454,28 +479,28 @@ func sendControl(c svc.Cmd) error {
 	return err
 }
 
-func forceUpdateCheck() {
-	attachConsole()
+func ForceUpdateCheck() {
+	windowsui.AttachConsole()
 	if err := sendControl(ctlUpdate); err != nil {
 		fmt.Println("Ошибка:", err)
 		return
 	}
-	fmt.Println("Проверка обновлений запущена, результат — в", logPath())
+	fmt.Println("Проверка обновлений запущена, результат — в", paths.LogPath())
 }
 
-func restartWithAutoselect() {
-	attachConsole()
+func SelectStrategy() {
+	windowsui.AttachConsole()
 	if err := sendControl(ctlSelect); err != nil {
 		fmt.Println("Ошибка:", err)
 		return
 	}
-	fmt.Println("Автоподбор стратегии запущен (до пары минут), результат — в", logPath())
+	fmt.Println("Автоподбор стратегии запущен (до пары минут), результат — в", paths.LogPath())
 }
 
-func printStatus() {
-	attachConsole()
-	st := loadState()
-	cfg := loadConfig()
+func PrintStatus() {
+	windowsui.AttachConsole()
+	st := settings.LoadState()
+	cfg := settings.LoadConfig()
 	state := "не работает / не установлена"
 	if serviceRunning() {
 		state = "работает"
@@ -485,5 +510,35 @@ func printStatus() {
 		strategy = cfg.Strategy + " (задана в config.json)"
 	}
 	fmt.Printf("\nZapretAuto %s\nСлужба: %s\nВерсия zapret:     %s\nСтратегия:         %s\nПоследняя проверка обновлений: %s\nПапка:             %s\n",
-		appVersion, state, st.Version, strategy, st.LastCheck.Format("2006-01-02 15:04"), dataDir())
+		buildinfo.Version, state, st.Version, strategy, st.LastCheck.Format("2006-01-02 15:04"), paths.DataDir())
+}
+
+const (
+	serviceName = "ZapretAuto"
+	displayName = "Zapret Auto (DPI bypass)"
+	description = "Автоматически обновляемый zapret-discord-youtube: обход DPI для Discord и YouTube"
+)
+
+// installFromUI ставит программу: сразу, если уже есть права администратора, иначе через UAC.
+func InstallInteractive() error {
+	if windowsui.IsAdmin() {
+		return Install()
+	}
+	return RunElevatedWait("install")
+}
+
+func IsInstalledCopy() bool {
+	self, _ := os.Executable()
+	return strings.EqualFold(filepath.Clean(self), filepath.Clean(paths.InstalledExe()))
+}
+
+// installedVersion — версия установленного ZapretAuto (из «Приложений»), "" если не установлен.
+func InstalledVersion() string {
+	k, err := registry.OpenKey(registry.LOCAL_MACHINE, uninstallKey, registry.QUERY_VALUE)
+	if err != nil {
+		return ""
+	}
+	defer k.Close()
+	v, _, _ := k.GetStringValue("DisplayVersion")
+	return v
 }

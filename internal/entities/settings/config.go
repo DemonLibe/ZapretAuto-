@@ -1,10 +1,13 @@
-package main
+package settings
 
 import (
 	"encoding/json"
 	"os"
 	"path/filepath"
 	"time"
+
+	"zapretauto/internal/shared/logging"
+	"zapretauto/internal/shared/paths"
 )
 
 // Config — настройки пользователя (config.json). Создаётся при первом запуске,
@@ -54,40 +57,26 @@ func defaultConfig() Config {
 
 // State — служебное состояние, которое программа ведёт сама.
 type State struct {
-	Version     string    `json:"version"`      // установленная версия zapret
-	Strategy    string    `json:"strategy"`     // текущая стратегия (результат автоподбора)
-	LastCheck   time.Time `json:"last_check"`   // последняя проверка обновлений
-	CheckOK     bool      `json:"check_ok"`     // удалась ли последняя проверка
-	CheckResult string    `json:"check_result"` // итог последней проверки — показывается в окне
-	LastSelect  time.Time `json:"last_select"`  // последний автоподбор
-	PrevVersion string    `json:"prev_version"` // предыдущая версия — для отката
-	Status      string    `json:"status"`       // что служба делает сейчас (для окна программы); "" — работает
+	Version         string    `json:"version"`                    // установленная версия zapret
+	Strategy        string    `json:"strategy"`                   // текущая стратегия (результат автоподбора)
+	LastCheck       time.Time `json:"last_check"`                 // последняя проверка обновлений
+	CheckOK         bool      `json:"check_ok"`                   // удалась ли последняя проверка
+	CheckResult     string    `json:"check_result"`               // итог последней проверки — показывается в окне
+	LastSelect      time.Time `json:"last_select"`                // последний автоподбор
+	PrevVersion     string    `json:"prev_version"`               // предыдущая версия — для отката
+	RejectedVersion string    `json:"rejected_version,omitempty"` // версия zapret, с которой уже откатились
+	Status          string    `json:"status"`                     // что служба делает сейчас (для окна программы); "" — работает
 }
 
-func dataDir() string {
-	pd := os.Getenv("ProgramData")
-	if pd == "" {
-		pd = `C:\ProgramData`
-	}
-	return filepath.Join(pd, "ZapretAuto")
-}
-
-func releasesDir() string        { return filepath.Join(dataDir(), "releases") }
-func releaseDir(v string) string { return filepath.Join(releasesDir(), v) }
-func configPath() string         { return filepath.Join(dataDir(), "config.json") }
-func statePath() string          { return filepath.Join(dataDir(), "state.json") }
-func logPath() string            { return filepath.Join(dataDir(), "zapretauto.log") }
-func installedExe() string       { return filepath.Join(dataDir(), "ZapretAuto.exe") }
-
-func loadConfig() Config {
+func LoadConfig() Config {
 	cfg := defaultConfig()
-	b, err := os.ReadFile(configPath())
+	b, err := os.ReadFile(paths.ConfigPath())
 	if err != nil {
-		saveJSON(configPath(), cfg)
+		saveJSON(paths.ConfigPath(), cfg)
 		return cfg
 	}
 	if err := json.Unmarshal(b, &cfg); err != nil {
-		logf("config.json повреждён (%v), использую настройки по умолчанию", err)
+		logging.Printf("config.json повреждён (%v), использую настройки по умолчанию", err)
 		return defaultConfig()
 	}
 	if cfg.UpdateIntervalHours <= 0 {
@@ -102,15 +91,15 @@ func loadConfig() Config {
 	return cfg
 }
 
-func loadState() State {
+func LoadState() State {
 	var st State
-	if b, err := os.ReadFile(statePath()); err == nil {
+	if b, err := os.ReadFile(paths.StatePath()); err == nil {
 		_ = json.Unmarshal(b, &st)
 	}
 	return st
 }
 
-func saveState(st State) { saveJSON(statePath(), st) }
+func SaveState(st State) { saveJSON(paths.StatePath(), st) }
 
 func saveJSON(path string, v any) {
 	_ = os.MkdirAll(filepath.Dir(path), 0o755)
@@ -124,7 +113,7 @@ func saveJSON(path string, v any) {
 // updateDue: пора ли проверять обновления — по расписанию или повторно через 15 минут после неудачи
 // (например, при включении компьютера интернет ещё не успел появиться). Сравниваем по часам
 // компьютера (Round(0) отбрасывает монотонное время): таймеры Windows не идут, пока компьютер спит.
-func updateDue(st State, interval time.Duration, now time.Time) bool {
+func UpdateDue(st State, interval time.Duration, now time.Time) bool {
 	since := now.Round(0).Sub(st.LastCheck.Round(0))
 	if !st.CheckOK {
 		return since > 15*time.Minute

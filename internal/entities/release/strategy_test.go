@@ -1,4 +1,4 @@
-package main
+package release
 
 import (
 	"os"
@@ -18,7 +18,7 @@ func releaseForTest(t *testing.T) string {
 
 func TestParseAllStrategies(t *testing.T) {
 	root := releaseForTest(t)
-	names, err := listStrategies(root)
+	names, err := ListStrategies(root)
 	if err != nil || len(names) == 0 {
 		t.Fatalf("listStrategies: %v %v", names, err)
 	}
@@ -26,7 +26,7 @@ func TestParseAllStrategies(t *testing.T) {
 		t.Errorf("порядок как в service.bat нарушен: %v", names[:3])
 	}
 	for _, n := range names {
-		args, err := parseStrategy(root, n, gameFilterFor("disabled", "", ""))
+		args, err := ParseStrategy(root, n, GameFilterFor("disabled", "", ""))
 		if err != nil {
 			t.Errorf("%s: %v", n, err)
 			continue
@@ -51,7 +51,7 @@ func TestParseAllStrategies(t *testing.T) {
 
 func TestParseGeneralExact(t *testing.T) {
 	root := releaseForTest(t)
-	args, err := parseStrategy(root, "general", gameFilterFor("all", "1024-65535", "1024-65535"))
+	args, err := ParseStrategy(root, "general", GameFilterFor("all", "1024-65535", "1024-65535"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +93,7 @@ func TestCompareVersions(t *testing.T) {
 		want int
 	}{{"1.10.4", "1.9.7", 1}, {"1.10.4", "1.10.4", 0}, {"1.10", "1.10.1", -1}, {"1.11.0", "", 1}, {"1.9.9b", "1.9.9", 1}}
 	for _, c := range cases {
-		if g := compareVersions(c.a, c.b); g != c.want {
+		if g := CompareVersions(c.a, c.b); g != c.want {
 			t.Errorf("compare(%q,%q)=%d", c.a, c.b, g)
 		}
 	}
@@ -121,7 +121,7 @@ func TestLatestVersionLive(t *testing.T) {
 	if os.Getenv("ZAPRET_LIVE") == "" {
 		t.Skip()
 	}
-	v, err := latestVersion("Flowseal/zapret-discord-youtube")
+	v, err := LatestVersion("Flowseal/zapret-discord-youtube")
 	t.Logf("latest=%q err=%v", v, err)
 	if err != nil {
 		t.Fatal(err)

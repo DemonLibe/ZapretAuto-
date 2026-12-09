@@ -1,6 +1,6 @@
 //go:build windows
 
-package main
+package service
 
 import (
 	"bytes"
@@ -14,17 +14,19 @@ import (
 
 	"golang.org/x/sys/windows/svc"
 	"golang.org/x/sys/windows/svc/mgr"
+
+	"zapretauto/internal/entities/release"
+	"zapretauto/internal/shared/buildinfo"
+	"zapretauto/internal/shared/logging"
+	"zapretauto/internal/shared/paths"
 )
 
 // Репозиторий, из релизов которого обновляется сам ZapretAuto.exe.
 const appRepo = "DemonLibe/ZapretAuto-"
 
-// appVersion подставляется при сборке: -ldflags "-X main.appVersion=v1.0.1".
-var appVersion = "dev"
-
 // latestAppVersion — тег последнего релиза самого ZapretAuto.
 func latestAppVersion() (string, error) {
-	tag, err := latestReleaseTag(appRepo)
+	tag, err := release.LatestReleaseTag(appRepo)
 	if err != nil {
 		return "", err
 	}
@@ -34,59 +36,66 @@ func latestAppVersion() (string, error) {
 // selfUpdate скачивает новый ZapretAuto.exe, подменяет установленный и
 // перезапускает службу через отдельный процесс. Возвращает true, если обновление началось.
 func selfUpdate() bool {
-	if appVersion == "dev" {
+	if buildinfo.Version == "dev" {
 		return false
 	}
 	tag, err := latestAppVersion()
 	if err != nil {
-		logf("самообновление: %v", err)
+		logging.Printf("самообновление: %v", err)
 		return false
 	}
-	if compareVersions(strings.TrimPrefix(tag, "v"), strings.TrimPrefix(appVersion, "v")) <= 0 {
+	if release.CompareVersions(strings.TrimPrefix(tag, "v"), strings.TrimPrefix(buildinfo.Version, "v")) <= 0 {
 		return false
 	}
 	if bad, _ := os.ReadFile(skipVersionPath()); strings.TrimSpace(string(bad)) == tag {
 		return false // эта версия уже не запустилась у нас — ждём следующую
 	}
-	logf("самообновление: вышел ZapretAuto %s (у нас %s)", tag, appVersion)
+	logging.Printf("самообновление: вышел ZapretAuto %s (у нас %s)", tag, buildinfo.Version)
 
-	exe := installedExe()
+	exe := paths.InstalledExe()
 	newExe, oldExe := exe+".new", exe+".old"
 	url := fmt.Sprintf("https://github.com/%s/releases/download/%s/ZapretAuto.exe", appRepo, tag)
-	if err := downloadFile(url, newExe); err != nil {
-		logf("самообновление: скачивание: %v", err)
+	if err := release.DownloadFile(url, newExe); err != nil {
+		logging.Printf("самообновление: скачивание: %v", err)
 		os.Remove(newExe)
 		return false
 	}
 	if head, err := os.ReadFile(newExe); err != nil || len(head) < 1<<20 || !bytes.HasPrefix(head, []byte("MZ")) {
-		logf("самообновление: скачанный файл не похож на exe")
+		logging.Printf("самообновление: скачанный файл не похож на exe")
 		os.Remove(newExe)
 		return false
 	}
 	// Запущенный exe нельзя удалить, но можно переименовать.
 	os.Remove(oldExe)
 	if err := os.Rename(exe, oldExe); err != nil {
-		logf("самообновление: %v", err)
+		logging.Printf("самообновление: %v", err)
 		return false
 	}
 	if err := os.Rename(newExe, exe); err != nil {
-		_ = os.Rename(oldExe, exe)
-		logf("самообновление: %v", err)
+		if restoreErr := os.Rename(oldExe, exe); restoreErr != nil {
+			logging.Printf("самообновление: не удалось вернуть прежний exe: %v", restoreErr)
+		}
+		logging.Printf("самообновление: %v", err)
 		return false
 	}
 	cmd := exec.Command(exe, "restart-service")
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: createNoWindow}
 	if err := cmd.Start(); err != nil {
-		logf("самообновление: перезапуск: %v", err)
+		logging.Printf("самообновление: перезапуск: %v", err)
+		if restoreErr := os.Rename(oldExe, exe); restoreErr != nil {
+			logging.Printf("самообновление: не удалось вернуть прежний exe: %v", restoreErr)
+		} else if skipErr := os.WriteFile(skipVersionPath(), []byte(tag), 0o644); skipErr != nil {
+			logging.Printf("самообновление: не удалось сохранить пропущенную версию: %v", skipErr)
+		}
 		return false
 	}
-	logf("самообновление: перезапускаюсь в версии %s", tag)
+	logging.Printf("самообновление: перезапускаюсь в версии %s", tag)
 	return true
 }
 
 // restartService вызывается новым exe после самообновления: перезапускает службу,
 // а если новая версия не стартует — возвращает старый exe.
-func restartService() error {
+func RestartService() error {
 	m, err := mgr.Connect()
 	if err != nil {
 		return err
@@ -100,13 +109,13 @@ func restartService() error {
 
 	stopService(s)
 	if startAndWait(s) {
-		logf("самообновление: служба работает в версии %s", appVersion)
+		logging.Printf("самообновление: служба работает в версии %s", buildinfo.Version)
 		return nil
 	}
-	logf("самообновление: новая версия не запустилась, возвращаю старую")
+	logging.Printf("самообновление: новая версия не запустилась, возвращаю старую")
 	stopService(s)
-	_ = os.WriteFile(skipVersionPath(), []byte(appVersion), 0o644)
-	exe := installedExe()
+	_ = os.WriteFile(skipVersionPath(), []byte(buildinfo.Version), 0o644)
+	exe := paths.InstalledExe()
 	if _, err := os.Stat(exe + ".old"); err == nil {
 		os.Remove(exe + ".bad")
 		_ = os.Rename(exe, exe+".bad")
@@ -118,7 +127,7 @@ func restartService() error {
 	return nil
 }
 
-func skipVersionPath() string { return installedExe() + ".skip" }
+func skipVersionPath() string { return paths.InstalledExe() + ".skip" }
 
 func startAndWait(s *mgr.Service) bool {
 	if err := s.Start(); err != nil {

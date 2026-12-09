@@ -1,4 +1,4 @@
-package main
+package settings
 
 import (
 	"testing"
@@ -21,14 +21,8 @@ func TestUpdateDue(t *testing.T) {
 		{"компьютер спал 3 дня", State{LastCheck: now.Add(-72 * time.Hour), CheckOK: true}, true},
 	}
 	for _, c := range cases {
-		if got := updateDue(c.st, six, now); got != c.want {
+		if got := UpdateDue(c.st, six, now); got != c.want {
 			t.Errorf("%s: updateDue=%v, want %v", c.name, got, c.want)
 		}
-	}
-}
-
-func TestCompareVersionsNewer(t *testing.T) {
-	if compareVersions("1.10.5", "1.10.4") <= 0 || compareVersions("1.11.0", "1.10.4") <= 0 || compareVersions("2.0", "1.10.4") <= 0 {
-		t.Error("новая версия не распознана как более новая")
 	}
 }

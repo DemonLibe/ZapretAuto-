@@ -1,4 +1,4 @@
-package main
+package release
 
 import (
 	"fmt"
@@ -13,7 +13,7 @@ import (
 // "12" — заглушка, которую использует service.bat, когда фильтр выключен.
 type GameFilter struct{ TCP, UDP string }
 
-func gameFilterFor(mode, tcp, udp string) GameFilter {
+func GameFilterFor(mode, tcp, udp string) GameFilter {
 	switch strings.ToLower(mode) {
 	case "all":
 		return GameFilter{tcp, udp}
@@ -27,7 +27,7 @@ func gameFilterFor(mode, tcp, udp string) GameFilter {
 
 // listStrategies возвращает имена стратегий (bat-файлы, кроме service*.bat)
 // в том же порядке, что и меню service.bat: числа сравниваются как числа.
-func listStrategies(root string) ([]string, error) {
+func ListStrategies(root string) ([]string, error) {
 	entries, err := os.ReadDir(root)
 	if err != nil {
 		return nil, err
@@ -50,7 +50,7 @@ func listStrategies(root string) ([]string, error) {
 
 // parseStrategy читает bat-файл стратегии и возвращает аргументы winws.exe
 // с уже подставленными путями — так же, как это делает service.bat при установке службы.
-func parseStrategy(root, name string, gf GameFilter) ([]string, error) {
+func ParseStrategy(root, name string, gf GameFilter) ([]string, error) {
 	raw, err := os.ReadFile(filepath.Join(root, name+".bat"))
 	if err != nil {
 		return nil, err
@@ -144,7 +144,7 @@ func splitArgs(s string) []string {
 
 // ensureUserLists создаёт пользовательские списки, на которые ссылаются стратегии
 // (без них winws.exe не запустится) — аналог :load_user_lists в service.bat.
-func ensureUserLists(root string) {
+func EnsureUserLists(root string) {
 	lists := filepath.Join(root, "lists")
 	defaults := map[string]string{
 		"ipset-exclude-user.txt": "203.0.113.113/32\r\n",

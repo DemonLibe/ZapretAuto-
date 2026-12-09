@@ -1,4 +1,4 @@
-package main
+package release
 
 import (
 	"archive/zip"
@@ -13,6 +13,9 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"zapretauto/internal/shared/logging"
+	"zapretauto/internal/shared/paths"
 )
 
 var httpClient = &http.Client{Timeout: 60 * time.Second}
@@ -42,12 +45,12 @@ var versionRe = regexp.MustCompile(`^[0-9][0-9A-Za-z.\-]*$`)
 //  1. .service/version.txt — тот же файл, что проверяет service.bat;
 //  2. редирект github.com/.../releases/latest на тег последнего релиза;
 //  3. тот же version.txt через зеркало jsDelivr.
-func latestVersion(repo string) (string, error) {
+func LatestVersion(repo string) (string, error) {
 	sources := []func() (string, error){
 		func() (string, error) {
 			return fetchVersionFile("https://raw.githubusercontent.com/" + repo + "/main/.service/version.txt")
 		},
-		func() (string, error) { return latestReleaseTag(repo) },
+		func() (string, error) { return LatestReleaseTag(repo) },
 		func() (string, error) {
 			return fetchVersionFile("https://cdn.jsdelivr.net/gh/" + repo + "@main/.service/version.txt")
 		},
@@ -94,7 +97,7 @@ func fetchVersionFile(url string) (string, error) {
 }
 
 // latestReleaseTag — тег последнего релиза по редиректу /releases/latest (без GitHub API и его лимитов).
-func latestReleaseTag(repo string) (string, error) {
+func LatestReleaseTag(repo string) (string, error) {
 	c := &http.Client{
 		Timeout: 15 * time.Second,
 		CheckRedirect: func(r *http.Request, via []*http.Request) error {
@@ -123,7 +126,7 @@ func latestReleaseTag(repo string) (string, error) {
 }
 
 // compareVersions: -1 если a<b, 0 если равны, 1 если a>b ("1.10.4" vs "1.9.7").
-func compareVersions(a, b string) int {
+func CompareVersions(a, b string) int {
 	pa, pb := strings.Split(a, "."), strings.Split(b, ".")
 	for i := 0; i < len(pa) || i < len(pb); i++ {
 		var x, y string
@@ -175,41 +178,60 @@ func releaseZipURLs(repo, ver string) []string {
 }
 
 // downloadRelease скачивает и распаковывает версию ver в releases\<ver>.
-func downloadRelease(repo, ver string) error {
-	dest := releaseDir(ver)
-	if isValidRelease(dest) {
+func DownloadRelease(repo, ver string) error {
+	dest := paths.ReleaseDir(ver)
+	if IsValidRelease(dest) {
 		return nil
 	}
-	_ = os.MkdirAll(releasesDir(), 0o755)
-	tmpZip := filepath.Join(releasesDir(), ver+".zip.part")
-	defer os.Remove(tmpZip)
-
-	var lastErr error
-	for _, u := range releaseZipURLs(repo, ver) {
-		if lastErr = downloadFile(u, tmpZip); lastErr == nil {
-			break
-		}
-		logf("не удалось скачать %s: %v", u, lastErr)
+	if err := os.MkdirAll(paths.ReleasesDir(), 0o755); err != nil {
+		return err
 	}
-	if lastErr != nil {
-		return lastErr
-	}
-
-	tmpDir := dest + ".part"
-	_ = os.RemoveAll(tmpDir)
-	defer os.RemoveAll(tmpDir)
-	if err := unzip(tmpZip, tmpDir); err != nil {
-		return fmt.Errorf("распаковка: %w", err)
-	}
-	root, err := findReleaseRoot(tmpDir)
+	workDir, err := os.MkdirTemp(paths.ReleasesDir(), ".download-")
 	if err != nil {
 		return err
 	}
-	_ = os.RemoveAll(dest)
-	return os.Rename(root, dest)
+	defer os.RemoveAll(workDir)
+
+	var lastErr error
+	for _, url := range releaseZipURLs(repo, ver) {
+		root, err := unpackReleaseAsset(url, workDir)
+		if err != nil {
+			lastErr = fmt.Errorf("%s: %w", url, err)
+			logging.Printf("не удалось подготовить релиз: %v", lastErr)
+			continue
+		}
+		if IsValidRelease(dest) {
+			return nil
+		}
+		if err := os.RemoveAll(dest); err != nil {
+			return err
+		}
+		return os.Rename(root, dest)
+	}
+	return lastErr
 }
 
-func downloadFile(url, path string) error {
+func unpackReleaseAsset(url, workDir string) (string, error) {
+	archive := filepath.Join(workDir, "release.zip")
+	if err := DownloadFile(url, archive); err != nil {
+		return "", err
+	}
+	dir, err := os.MkdirTemp(workDir, "unpack-")
+	if err != nil {
+		return "", err
+	}
+	if err := unzip(archive, dir); err != nil {
+		os.RemoveAll(dir)
+		return "", fmt.Errorf("распаковка: %w", err)
+	}
+	root, err := findReleaseRoot(dir)
+	if err != nil {
+		os.RemoveAll(dir)
+	}
+	return root, err
+}
+
+func DownloadFile(url, path string) error {
 	resp, err := httpGet(url)
 	if err != nil {
 		return err
@@ -283,17 +305,17 @@ func findReleaseRoot(dir string) (string, error) {
 		}
 		return nil
 	})
-	if found == "" || !isValidRelease(found) {
+	if found == "" || !IsValidRelease(found) {
 		return "", errors.New("в архиве нет bin\\winws.exe или стратегий")
 	}
 	return found, nil
 }
 
-func isValidRelease(dir string) bool {
+func IsValidRelease(dir string) bool {
 	if _, err := os.Stat(filepath.Join(dir, "bin", "winws.exe")); err != nil {
 		return false
 	}
-	names, err := listStrategies(dir)
+	names, err := ListStrategies(dir)
 	return err == nil && len(names) > 0
 }
 
@@ -312,13 +334,13 @@ func localVersion(dir string) string {
 
 // importLocalRelease копирует уже распакованный zapret (например, папку, рядом
 // с которой лежит exe) в releases\<ver> — чтобы работать даже без доступа к GitHub.
-func importLocalRelease(src string) (string, error) {
+func ImportLocalRelease(src string) (string, error) {
 	ver := localVersion(src)
-	if ver == "" || !isValidRelease(src) {
+	if ver == "" || !IsValidRelease(src) {
 		return "", errors.New("рядом нет распакованного zapret")
 	}
-	dest := releaseDir(ver)
-	if isValidRelease(dest) {
+	dest := paths.ReleaseDir(ver)
+	if IsValidRelease(dest) {
 		return ver, nil
 	}
 	tmp := dest + ".part"
@@ -344,11 +366,11 @@ func copyDir(src, dst string) error {
 		if strings.EqualFold(filepath.Ext(p), ".exe") && !strings.EqualFold(d.Name(), "winws.exe") {
 			return nil // не тащим сам ZapretAuto.exe и прочие exe
 		}
-		return copyFile(p, t)
+		return CopyFile(p, t)
 	})
 }
 
-func copyFile(src, dst string) error {
+func CopyFile(src, dst string) error {
 	in, err := os.Open(src)
 	if err != nil {
 		return err
@@ -367,7 +389,7 @@ func copyFile(src, dst string) error {
 
 // migrateUserFiles переносит пользовательские списки и выбранные «фейки»
 // из старой версии в новую, чтобы обновление ничего не сбрасывало.
-func migrateUserFiles(oldDir, newDir string) {
+func MigrateUserFiles(oldDir, newDir string) {
 	if oldDir == "" || oldDir == newDir {
 		return
 	}
@@ -377,14 +399,14 @@ func migrateUserFiles(oldDir, newDir string) {
 		filepath.Join("lists", "list-exclude-user.txt"),
 	} {
 		if _, err := os.Stat(filepath.Join(oldDir, rel)); err == nil {
-			_ = copyFile(filepath.Join(oldDir, rel), filepath.Join(newDir, rel))
+			_ = CopyFile(filepath.Join(oldDir, rel), filepath.Join(newDir, rel))
 		}
 	}
 }
 
 // cleanupReleases удаляет всё, кроме текущей и предыдущей версий.
-func cleanupReleases(keep ...string) {
-	entries, err := os.ReadDir(releasesDir())
+func CleanupReleases(keep ...string) {
+	entries, err := os.ReadDir(paths.ReleasesDir())
 	if err != nil {
 		return
 	}
@@ -396,7 +418,7 @@ func cleanupReleases(keep ...string) {
 			}
 		}
 		if !k {
-			_ = os.RemoveAll(filepath.Join(releasesDir(), e.Name()))
+			_ = os.RemoveAll(filepath.Join(paths.ReleasesDir(), e.Name()))
 		}
 	}
 }
