@@ -41,16 +41,17 @@ type appWindow struct {
 	autostart *walk.CheckBox
 	busy      bool
 
-	tray       *walk.NotifyIcon
-	trayToggle *walk.Action
-	trayStatus *walk.Action
-	iconOn     *walk.Icon
-	iconOff    *walk.Icon
-	quitting   bool
-	sawIdle    bool // видели «не работает» — значит, запуск идёт при открытом окне
-	okTicks    int  // сколько обновлений подряд обход работает
-	hintShown  bool
-	bounds     walk.Rectangle
+	tray        *walk.NotifyIcon
+	trayRunning bool
+	trayStatus  string
+	trayColor   walk.Color
+	iconOn      *walk.Icon
+	iconOff     *walk.Icon
+	quitting    bool
+	sawIdle     bool // видели «не работает» — значит, запуск идёт при открытом окне
+	okTicks     int  // сколько обновлений подряд обход работает
+	hintShown   bool
+	bounds      walk.Rectangle
 }
 
 // runGUI показывает окно программы со значком в трее. hidden — запуск сразу в трей (автозагрузка).
@@ -70,7 +71,8 @@ func Run(hidden bool) {
 		return
 	}
 
-	a := &appWindow{}
+	a := &appWindow{trayStatus: "Запускается…", trayColor: colorMuted}
+	var updateButton, logButton, uninstallButton, exitButton *walk.PushButton
 	icon, _ := walk.NewIconFromResourceWithSize("APP", walk.Size{Width: 64, Height: 64})
 	smallIcon, _ := walk.NewIconFromResource("APP")
 	a.iconOn = smallIcon
@@ -82,54 +84,55 @@ func Run(hidden bool) {
 		Background: SolidColorBrush{Color: colorSurface},
 		Icon:       smallIcon,
 		Visible:    !hidden,
-		Size:       Size{Width: 490, Height: 390},
-		MinSize:    Size{Width: 490, Height: 390},
-		MaxSize:    Size{Width: 490, Height: 390},
+		Size:       Size{Width: 480, Height: 416},
+		MinSize:    Size{Width: 480, Height: 416},
+		MaxSize:    Size{Width: 480, Height: 416},
 		Font:       Font{Family: "Segoe UI", PointSize: 10},
-		Layout:     VBox{Margins: Margins{Left: 20, Top: 18, Right: 20, Bottom: 14}, Spacing: 8},
+		Layout:     VBox{Margins: Margins{Left: 22, Top: 16, Right: 22, Bottom: 12}, Spacing: 8},
 		Children: []Widget{
 			Composite{
 				Layout: HBox{MarginsZero: true, Spacing: 14},
 				Children: []Widget{
 					ImageView{Image: icon, MinSize: Size{Width: 48, Height: 48}, MaxSize: Size{Width: 48, Height: 48}, Mode: ImageViewModeZoom},
-					Composite{
-						Layout: VBox{MarginsZero: true, Spacing: 2},
-						Children: []Widget{
-							Label{Text: "ZapretAuto", TextColor: colorText, Font: Font{Family: "Segoe UI", PointSize: 16, Bold: true}},
-							Label{Text: "Discord и YouTube без блокировок", TextColor: colorMuted},
+					Label{Text: "ZapretAuto", TextColor: colorText, Font: Font{Family: "Segoe UI", PointSize: 16, Bold: true}, Alignment: AlignHNearVCenter},
+					HSpacer{},
+				},
+			},
+			VSpacer{Size: 6},
+			Label{AssignTo: &a.status, Font: Font{Family: "Segoe UI", PointSize: 22, Bold: true}},
+			TextLabel{AssignTo: &a.updates, TextColor: colorMuted, MinSize: Size{Height: 30}},
+			Label{AssignTo: &a.info, TextColor: colorMuted},
+			TextLabel{AssignTo: &a.detail, TextColor: colorMuted, MinSize: Size{Height: 22}},
+			VSpacer{},
+			PushButton{AssignTo: &a.toggle, MinSize: Size{Height: 48}, Font: Font{Family: "Segoe UI", PointSize: 12, Bold: true}, OnClicked: a.onToggle},
+			Composite{
+				Layout: HBox{MarginsZero: true, Spacing: 6},
+				Children: []Widget{
+					CheckBox{AssignTo: &a.autostart, MinSize: Size{Width: 22}, MaxSize: Size{Width: 22}, Accessibility: Accessibility{Name: "Запускать при включении компьютера"}, OnClicked: a.onAutostart},
+					Label{Text: "Запускать при включении компьютера", TextColor: colorText, Alignment: AlignHNearVCenter,
+						OnMouseUp: func(_, _ int, button walk.MouseButton) {
+							if button == walk.LeftButton && a.autostart.Enabled() && !a.busy {
+								a.autostart.SetChecked(!a.autostart.Checked())
+								a.onAutostart()
+							}
 						},
 					},
 					HSpacer{},
 				},
 			},
-			VSpacer{Size: 6},
-			Label{AssignTo: &a.status, Font: Font{Family: "Segoe UI", PointSize: 19, Bold: true}},
-			TextLabel{AssignTo: &a.detail, TextColor: colorMuted, MinSize: Size{Height: 34}},
-			Label{AssignTo: &a.info, TextColor: colorMuted},
-			TextLabel{AssignTo: &a.updates, TextColor: colorMuted, MinSize: Size{Height: 34}},
-			VSpacer{},
-			PushButton{AssignTo: &a.toggle, MinSize: Size{Height: 40}, Font: Font{Family: "Segoe UI", PointSize: 12, Bold: true}, OnClicked: a.onToggle},
 			Composite{
-				Layout: HBox{MarginsZero: true, Spacing: 6},
+				Layout: HBox{MarginsZero: true},
 				Children: []Widget{
-					CheckBox{AssignTo: &a.autostart, Accessibility: Accessibility{Name: "Запускать при включении компьютера"}, OnClicked: a.onAutostart},
-					Label{Text: "Запускать при включении компьютера", TextColor: colorText},
-					HSpacer{},
+					PushButton{AssignTo: &updateButton, Text: "Обновить", MinSize: Size{Height: 37}, StretchFactor: 1, OnClicked: a.onCheckUpdates},
+					PushButton{AssignTo: &logButton, Text: "Журнал", MinSize: Size{Height: 37}, StretchFactor: 1, OnClicked: openLog},
 				},
 			},
 			Composite{
 				Layout: HBox{MarginsZero: true},
 				Children: []Widget{
-					PushButton{Text: "Обновить", StretchFactor: 1, OnClicked: a.onCheckUpdates},
-					PushButton{Text: "Журнал", StretchFactor: 1, OnClicked: openLog},
-				},
-			},
-			Composite{
-				Layout: HBox{MarginsZero: true},
-				Children: []Widget{
-					PushButton{Text: "Удалить…", OnClicked: a.onUninstall},
+					PushButton{AssignTo: &uninstallButton, Text: "Удалить…", OnClicked: a.onUninstall},
 					HSpacer{},
-					PushButton{Text: "Выход", OnClicked: a.onExit},
+					PushButton{AssignTo: &exitButton, Text: "Выход", OnClicked: a.onExit},
 				},
 			},
 		},
@@ -143,6 +146,13 @@ func Run(hidden bool) {
 	hwnd := a.mw.Handle()
 	style := win.GetWindowLong(hwnd, win.GWL_STYLE)
 	win.SetWindowLong(hwnd, win.GWL_STYLE, style&^(win.WS_MAXIMIZEBOX|win.WS_THICKFRAME))
+
+	darkCaption(hwnd)
+	styleButton(a.toggle, true, false)
+	styleButton(updateButton, false, false)
+	styleButton(logButton, false, false)
+	styleButton(uninstallButton, false, true)
+	styleButton(exitButton, false, true)
 
 	a.setupTray()
 	// Крестик не закрывает программу, а прячет её в трей: обход работает в службе независимо от окна.
@@ -196,33 +206,11 @@ func (a *appWindow) setupTray() {
 		}
 	})
 
-	a.trayStatus = walk.NewAction()
-	_ = a.trayStatus.SetText(windowTitle)
-	_ = a.trayStatus.SetEnabled(false)
-	open := walk.NewAction()
-	_ = open.SetText("Открыть окно")
-	open.Triggered().Attach(a.showWindow)
-	a.trayToggle = walk.NewAction()
-	_ = a.trayToggle.SetText("Выключить")
-	a.trayToggle.Triggered().Attach(a.onToggle)
-	update := walk.NewAction()
-	_ = update.SetText("Проверить обновления")
-	update.Triggered().Attach(a.onCheckUpdates)
-	journal := walk.NewAction()
-	_ = journal.SetText("Журнал")
-	journal.Triggered().Attach(openLog)
-	quit := walk.NewAction()
-	_ = quit.SetText("Выход")
-	quit.Triggered().Attach(a.onExit)
-	acts := ni.ContextMenu().Actions()
-	_ = acts.Add(a.trayStatus)
-	_ = acts.Add(walk.NewSeparatorAction())
-	_ = acts.Add(a.trayToggle)
-	_ = acts.Add(open)
-	_ = acts.Add(update)
-	_ = acts.Add(journal)
-	_ = acts.Add(walk.NewSeparatorAction())
-	_ = acts.Add(quit)
+	ni.MouseUp().Attach(func(_, _ int, button walk.MouseButton) {
+		if button == walk.RightButton {
+			a.showTrayMenu()
+		}
+	})
 	_ = ni.SetVisible(true)
 }
 
@@ -258,13 +246,13 @@ func (a *appWindow) updateTray(working, running bool, tip string) {
 	} else {
 		_ = a.tray.SetIcon(a.iconOff)
 	}
-	status := windowTitle + " — " + tip
-	_ = a.tray.SetToolTip(status)
-	_ = a.trayStatus.SetText(status)
-	if running {
-		_ = a.trayToggle.SetText("Выключить")
-	} else {
-		_ = a.trayToggle.SetText("Включить")
+	_ = a.tray.SetToolTip(windowTitle + " — " + tip)
+	a.trayRunning = running
+	a.trayStatus, a.trayColor = "Выключен", colorOff
+	if working {
+		a.trayStatus, a.trayColor = "Работает", colorOK
+	} else if running {
+		a.trayStatus, a.trayColor = tip, colorBusy
 	}
 }
 
