@@ -23,10 +23,12 @@ import (
 const windowTitle = "ZapretAuto"
 
 var (
-	colorOK    = walk.RGB(22, 140, 64)
-	colorOff   = walk.RGB(120, 120, 120)
-	colorBusy  = walk.RGB(200, 120, 0)
-	colorMuted = walk.RGB(110, 110, 110)
+	colorSurface = walk.RGB(20, 25, 35)
+	colorText    = walk.RGB(245, 248, 252)
+	colorOK      = walk.RGB(39, 233, 161)
+	colorOff     = walk.RGB(192, 201, 214)
+	colorBusy    = walk.RGB(255, 195, 110)
+	colorMuted   = walk.RGB(178, 189, 205)
 )
 
 type appWindow struct {
@@ -41,6 +43,7 @@ type appWindow struct {
 
 	tray       *walk.NotifyIcon
 	trayToggle *walk.Action
+	trayStatus *walk.Action
 	iconOn     *walk.Icon
 	iconOff    *walk.Icon
 	quitting   bool
@@ -74,24 +77,25 @@ func Run(hidden bool) {
 	a.iconOff, _ = walk.NewIconFromResource("OFF")
 
 	err := MainWindow{
-		AssignTo: &a.mw,
-		Title:    windowTitle,
-		Icon:     smallIcon,
-		Visible:  !hidden,
-		Size:     Size{Width: 460, Height: 370},
-		MinSize:  Size{Width: 460, Height: 370},
-		MaxSize:  Size{Width: 460, Height: 370},
-		Font:     Font{Family: "Segoe UI", PointSize: 10},
-		Layout:   VBox{Margins: Margins{Left: 20, Top: 18, Right: 20, Bottom: 14}, Spacing: 8},
+		AssignTo:   &a.mw,
+		Title:      windowTitle,
+		Background: SolidColorBrush{Color: colorSurface},
+		Icon:       smallIcon,
+		Visible:    !hidden,
+		Size:       Size{Width: 490, Height: 390},
+		MinSize:    Size{Width: 490, Height: 390},
+		MaxSize:    Size{Width: 490, Height: 390},
+		Font:       Font{Family: "Segoe UI", PointSize: 10},
+		Layout:     VBox{Margins: Margins{Left: 20, Top: 18, Right: 20, Bottom: 14}, Spacing: 8},
 		Children: []Widget{
 			Composite{
 				Layout: HBox{MarginsZero: true, Spacing: 14},
 				Children: []Widget{
-					ImageView{Image: icon, MinSize: Size{Width: 64, Height: 64}, MaxSize: Size{Width: 64, Height: 64}, Mode: ImageViewModeZoom},
+					ImageView{Image: icon, MinSize: Size{Width: 48, Height: 48}, MaxSize: Size{Width: 48, Height: 48}, Mode: ImageViewModeZoom},
 					Composite{
 						Layout: VBox{MarginsZero: true, Spacing: 2},
 						Children: []Widget{
-							Label{Text: "ZapretAuto", Font: Font{Family: "Segoe UI", PointSize: 16, Bold: true}},
+							Label{Text: "ZapretAuto", TextColor: colorText, Font: Font{Family: "Segoe UI", PointSize: 16, Bold: true}},
 							Label{Text: "Discord и YouTube без блокировок", TextColor: colorMuted},
 						},
 					},
@@ -99,20 +103,32 @@ func Run(hidden bool) {
 				},
 			},
 			VSpacer{Size: 6},
-			Label{AssignTo: &a.status, Font: Font{Family: "Segoe UI", PointSize: 13, Bold: true}},
-			TextLabel{AssignTo: &a.detail, MinSize: Size{Height: 34}},
+			Label{AssignTo: &a.status, Font: Font{Family: "Segoe UI", PointSize: 19, Bold: true}},
+			TextLabel{AssignTo: &a.detail, TextColor: colorMuted, MinSize: Size{Height: 34}},
 			Label{AssignTo: &a.info, TextColor: colorMuted},
 			TextLabel{AssignTo: &a.updates, TextColor: colorMuted, MinSize: Size{Height: 34}},
 			VSpacer{},
-			PushButton{AssignTo: &a.toggle, MinSize: Size{Height: 38}, OnClicked: a.onToggle},
-			CheckBox{AssignTo: &a.autostart, Alignment: AlignHNearVCenter, Text: "Запускать при включении компьютера", OnClicked: a.onAutostart},
+			PushButton{AssignTo: &a.toggle, MinSize: Size{Height: 40}, Font: Font{Family: "Segoe UI", PointSize: 12, Bold: true}, OnClicked: a.onToggle},
+			Composite{
+				Layout: HBox{MarginsZero: true, Spacing: 6},
+				Children: []Widget{
+					CheckBox{AssignTo: &a.autostart, Accessibility: Accessibility{Name: "Запускать при включении компьютера"}, OnClicked: a.onAutostart},
+					Label{Text: "Запускать при включении компьютера", TextColor: colorText},
+					HSpacer{},
+				},
+			},
 			Composite{
 				Layout: HBox{MarginsZero: true},
 				Children: []Widget{
-					PushButton{Text: "Журнал", OnClicked: openLog},
-					PushButton{Text: "Обновить", OnClicked: a.onCheckUpdates},
-					HSpacer{},
+					PushButton{Text: "Обновить", StretchFactor: 1, OnClicked: a.onCheckUpdates},
+					PushButton{Text: "Журнал", StretchFactor: 1, OnClicked: openLog},
+				},
+			},
+			Composite{
+				Layout: HBox{MarginsZero: true},
+				Children: []Widget{
 					PushButton{Text: "Удалить…", OnClicked: a.onUninstall},
+					HSpacer{},
 					PushButton{Text: "Выход", OnClicked: a.onExit},
 				},
 			},
@@ -180,18 +196,31 @@ func (a *appWindow) setupTray() {
 		}
 	})
 
+	a.trayStatus = walk.NewAction()
+	_ = a.trayStatus.SetText(windowTitle)
+	_ = a.trayStatus.SetEnabled(false)
 	open := walk.NewAction()
-	_ = open.SetText("Открыть ZapretAuto")
+	_ = open.SetText("Открыть окно")
 	open.Triggered().Attach(a.showWindow)
 	a.trayToggle = walk.NewAction()
 	_ = a.trayToggle.SetText("Выключить")
 	a.trayToggle.Triggered().Attach(a.onToggle)
+	update := walk.NewAction()
+	_ = update.SetText("Проверить обновления")
+	update.Triggered().Attach(a.onCheckUpdates)
+	journal := walk.NewAction()
+	_ = journal.SetText("Журнал")
+	journal.Triggered().Attach(openLog)
 	quit := walk.NewAction()
 	_ = quit.SetText("Выход")
 	quit.Triggered().Attach(a.onExit)
 	acts := ni.ContextMenu().Actions()
-	_ = acts.Add(open)
+	_ = acts.Add(a.trayStatus)
+	_ = acts.Add(walk.NewSeparatorAction())
 	_ = acts.Add(a.trayToggle)
+	_ = acts.Add(open)
+	_ = acts.Add(update)
+	_ = acts.Add(journal)
 	_ = acts.Add(walk.NewSeparatorAction())
 	_ = acts.Add(quit)
 	_ = ni.SetVisible(true)
@@ -229,7 +258,9 @@ func (a *appWindow) updateTray(working, running bool, tip string) {
 	} else {
 		_ = a.tray.SetIcon(a.iconOff)
 	}
-	_ = a.tray.SetToolTip("ZapretAuto — " + tip)
+	status := windowTitle + " — " + tip
+	_ = a.tray.SetToolTip(status)
+	_ = a.trayStatus.SetText(status)
 	if running {
 		_ = a.trayToggle.SetText("Выключить")
 	} else {

@@ -52,6 +52,8 @@ jobs:
           elif [ -n "$INPUT" ]; then
             TAG="$INPUT"
             case "$TAG" in v*) ;; *) TAG="v$TAG" ;; esac
+          elif [[ "$(git log -1 --format=%s)" =~ ^Release[[:space:]](v[0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+            TAG="${BASH_REMATCH[1]}"
           else
             LAST=$(gh release list --limit 1 --json tagName --jq '.[0].tagName' 2>/dev/null || true)
             if [ -z "$LAST" ]; then
