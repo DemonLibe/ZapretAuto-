@@ -38,10 +38,19 @@
 ## Окно и трей
 
 <p align="center">
-  <img src="docs/screenshot.png" alt="Окно ZapretAuto v1.0.10 со статусом и кнопками управления" width="520">
+  <img src="docs/interface-concept.webp" alt="Концепт ZapretAuto: тёмное окно со статусом и мятной кнопкой, рядом меню трея" width="100%">
   <br>
-  <sub>Окно ZapretAuto v1.0.10</sub>
+  <sub>Концепт оформления главного окна и меню трея</sub>
 </p>
+
+<details>
+<summary>Скриншот выпущенной версии v1.0.10</summary>
+
+<p align="center">
+  <img src="docs/screenshot.png" alt="Окно ZapretAuto v1.0.10 со статусом и кнопками управления" width="520">
+</p>
+
+</details>
 
 | Действие | Где найти |
 | --- | --- |
