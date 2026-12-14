@@ -64,7 +64,11 @@ func Run(version string) {
 		}
 		desktop.Run(false)
 	case "tray":
-		// Автозагрузка при входе в Windows: только значок в трее, без окна.
+		// A stale Windows Run entry must respect the current startup setting.
+		if info := service.Query(); info.Installed && info.Autostart {
+			desktop.Run(true)
+		}
+	case "tray-reload":
 		if service.Query().Installed {
 			desktop.Run(true)
 		}

@@ -4,6 +4,7 @@ package service
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -161,10 +162,12 @@ func SetAutostartInteractive(on bool) error {
 			defer done()
 			var st windows.SERVICE_STATUS
 			if err = windows.ControlService(h, code, &st); err == nil {
-				for i := 0; i < 20 && Query().Autostart != on; i++ {
+				for i := 0; i < 20; i++ {
+					if info := Query(); info.Installed && info.Autostart == on && trayAutorunMatches(on) {
+						return nil
+					}
 					time.Sleep(100 * time.Millisecond)
 				}
-				return nil
 			}
 		}
 	}
@@ -186,7 +189,9 @@ func SetAutostart(on bool) error {
 	if err := windows.ChangeServiceConfig(h, noChange, startType, noChange, nil, nil, nil, nil, nil, nil, nil); err != nil {
 		return err
 	}
-	setTrayAutorun(on)
+	if err := setTrayAutorun(on); err != nil {
+		return fmt.Errorf("автозагрузка значка: %w", err)
+	}
 	logging.Printf("автозапуск: %v", on)
 	return nil
 }
@@ -194,18 +199,36 @@ func SetAutostart(on bool) error {
 const runKey = `Software\Microsoft\Windows\CurrentVersion\Run`
 
 // setTrayAutorun: при включённом автозапуске значок ZapretAuto появляется в трее при входе в Windows.
-func setTrayAutorun(on bool) {
+func setTrayAutorun(on bool) error {
 	k, _, err := registry.CreateKey(registry.LOCAL_MACHINE, runKey, registry.SET_VALUE)
 	if err != nil {
-		logging.Printf("автозагрузка значка: %v", err)
-		return
+		return err
 	}
 	defer k.Close()
 	if on {
-		_ = k.SetStringValue("ZapretAuto", `"`+paths.InstalledExe()+`" tray`)
-	} else {
-		_ = k.DeleteValue("ZapretAuto")
+		return k.SetStringValue("ZapretAuto", trayAutorunCommand())
 	}
+	if err := k.DeleteValue("ZapretAuto"); err != registry.ErrNotExist {
+		return err
+	}
+	return nil
+}
+
+func trayAutorunCommand() string {
+	return `"` + paths.InstalledExe() + `" tray`
+}
+
+func trayAutorunMatches(on bool) bool {
+	k, err := registry.OpenKey(registry.LOCAL_MACHINE, runKey, registry.QUERY_VALUE)
+	if err != nil {
+		return !on && err == registry.ErrNotExist
+	}
+	defer k.Close()
+	command, _, err := k.GetStringValue("ZapretAuto")
+	if on {
+		return err == nil && command == trayAutorunCommand()
+	}
+	return err == registry.ErrNotExist
 }
 
 // Ярлыки в меню «Пуск» и на рабочем столе — чтобы программу было где найти после установки.

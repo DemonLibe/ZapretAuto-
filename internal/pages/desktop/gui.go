@@ -89,7 +89,7 @@ func Run(hidden bool) {
 	if restart {
 		var args []string
 		if restartHidden {
-			args = append(args, "tray")
+			args = append(args, "tray-reload")
 		}
 		cmd := exec.Command(paths.InstalledExe(), args...)
 		cmd.Dir = os.Getenv("SystemRoot")

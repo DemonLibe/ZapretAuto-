@@ -169,7 +169,8 @@ func Install() error {
 
 	// Остановить старую копию, чтобы можно было перезаписать exe. Её тип запуска сохраняем.
 	startType := uint32(0)
-	if prev := Query(); prev.Installed {
+	prev := Query()
+	if prev.Installed {
 		startType = mgr.StartManual
 		if prev.Autostart {
 			startType = mgr.StartAutomatic
@@ -243,17 +244,21 @@ func Install() error {
 	_ = s.SetRecoveryActionsOnNonCrashFailures(true)
 
 	allowUsersStartStop(s)
-	setTrayAutorun(startType == mgr.StartAutomatic)
+	if err := setTrayAutorun(startType == mgr.StartAutomatic); err != nil {
+		return fmt.Errorf("автозагрузка значка: %w", err)
+	}
 	recordTCPTimestamps()
 	addDefenderExclusion()
 	registerUninstallEntry()
 	createShortcuts()
 	askThirdPartyAVExclusion()
 
-	if err := s.Start(); err != nil {
-		return fmt.Errorf("запуск службы: %w", err)
+	if startType == mgr.StartAutomatic || prev.State == windows.SERVICE_RUNNING {
+		if err := s.Start(); err != nil {
+			return fmt.Errorf("запуск службы: %w", err)
+		}
 	}
-	logging.Printf("служба ZapretAuto %s установлена и запущена", buildinfo.Version)
+	logging.Printf("служба ZapretAuto %s установлена, автозапуск: %t", buildinfo.Version, startType == mgr.StartAutomatic)
 	return nil
 }
 
