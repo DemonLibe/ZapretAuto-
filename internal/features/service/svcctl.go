@@ -4,7 +4,6 @@ package service
 
 import (
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -136,6 +135,10 @@ func Stop() error {
 
 // requestUpdateCheck просит работающую службу проверить обновления сейчас (без UAC).
 func RequestUpdateCheck() error {
+	return requestAction(uint32(ctlUpdate))
+}
+func RequestSelection() error { return requestAction(uint32(ctlSelect)) }
+func requestAction(code uint32) error {
 	if !serviceRunning() {
 		return errors.New("обход выключен — включите его, и обновления проверятся автоматически")
 	}
@@ -145,7 +148,7 @@ func RequestUpdateCheck() error {
 	}
 	defer done()
 	var st windows.SERVICE_STATUS
-	return windows.ControlService(h, uint32(ctlUpdate), &st)
+	return windows.ControlService(h, code, &st)
 }
 
 // setAutostartUser: если служба работает — просит её саму сменить тип запуска (без UAC),
@@ -163,7 +166,7 @@ func SetAutostartInteractive(on bool) error {
 			var st windows.SERVICE_STATUS
 			if err = windows.ControlService(h, code, &st); err == nil {
 				for i := 0; i < 20; i++ {
-					if info := Query(); info.Installed && info.Autostart == on && trayAutorunMatches(on) {
+					if info := Query(); info.Installed && info.Autostart == on {
 						return nil
 					}
 					time.Sleep(100 * time.Millisecond)
@@ -188,9 +191,6 @@ func SetAutostart(on bool) error {
 	const noChange = windows.SERVICE_NO_CHANGE
 	if err := windows.ChangeServiceConfig(h, noChange, startType, noChange, nil, nil, nil, nil, nil, nil, nil); err != nil {
 		return err
-	}
-	if err := setTrayAutorun(on); err != nil {
-		return fmt.Errorf("автозагрузка значка: %w", err)
 	}
 	logging.Printf("автозапуск: %v", on)
 	return nil
@@ -343,3 +343,6 @@ func killInstalledInstances() {
 		windows.CloseHandle(h)
 	}
 }
+
+func TrayEnabled() bool            { return trayAutorunMatches(true) }
+func SetTrayEnabled(on bool) error { return setTrayAutorun(on) }
