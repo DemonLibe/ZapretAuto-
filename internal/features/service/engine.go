@@ -261,7 +261,7 @@ func (e *Engine) ensureRelease() bool {
 	if err := release.DownloadRelease(e.cfg.Repo, ver); err != nil {
 		logging.Printf("скачивание zapret: %v", err)
 		e.st.CheckResult = engineDownloadResult(ver, err)
-		e.setStatus(e.st.CheckResult)
+		e.setStatus("%s", e.st.CheckResult)
 		return false
 	}
 	logging.Printf("скачан zapret %s", ver)
