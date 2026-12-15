@@ -30,7 +30,31 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  windows-check:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Test on Windows
+        run: go test ./...
+      - name: Build and verify Windows entry points
+        shell: pwsh
+        run: |
+          go build -ldflags "-X main.appVersion=0.0.0-ci" -o ZapretAuto.exe .
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          go build -ldflags "-X main.appVersion=0.0.0-ci -X main.edition=portable" -o ZapretAuto-Portable.exe .
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($exe in @(".\ZapretAuto.exe", ".\ZapretAuto-Portable.exe")) {
+            $version = & $exe --version
+            if ($LASTEXITCODE -ne 0 -or $version -ne "0.0.0-ci") {
+              throw "Unexpected version from $exe"
+            }
+          }
+
   release:
+    needs: windows-check
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

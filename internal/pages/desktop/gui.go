@@ -34,14 +34,15 @@ var (
 )
 
 type appWindow struct {
-	mw        *walk.MainWindow
-	status    *walk.Label
-	detail    *walk.TextLabel
-	info      *walk.Label
-	updates   *walk.TextLabel
-	toggle    *walk.PushButton
-	autostart *walk.CheckBox
-	busy      bool
+	mw         *walk.MainWindow
+	status     *walk.Label
+	detail     *walk.TextLabel
+	info       *walk.Label
+	updates    *walk.TextLabel
+	appUpdates *walk.TextLabel
+	toggle     *walk.PushButton
+	autostart  *walk.CheckBox
+	busy       bool
 
 	tray          *walk.NotifyIcon
 	trayRunning   bool
@@ -103,7 +104,7 @@ func Run(hidden bool) {
 
 func runWindow(hidden bool) (restart, restartHidden bool) {
 	a := &appWindow{trayStatus: "Запускается…", trayColor: colorMuted}
-	var updateButton, logButton, uninstallButton, exitButton *walk.PushButton
+	var updateButton, logButton, uninstallButton, exitButton, diagnosticsButton *walk.PushButton
 	icon, _ := walk.NewIconFromResourceWithSize("APP", walk.Size{Width: 64, Height: 64})
 	smallIcon, _ := walk.NewIconFromResource("APP")
 	a.iconOn = smallIcon
@@ -115,9 +116,9 @@ func runWindow(hidden bool) (restart, restartHidden bool) {
 		Background: SolidColorBrush{Color: colorSurface},
 		Icon:       smallIcon,
 		Visible:    !hidden,
-		Size:       Size{Width: 480, Height: 416},
-		MinSize:    Size{Width: 480, Height: 416},
-		MaxSize:    Size{Width: 480, Height: 416},
+		Size:       Size{Width: 500, Height: 442},
+		MinSize:    Size{Width: 500, Height: 442},
+		MaxSize:    Size{Width: 500, Height: 442},
 		Font:       Font{Family: "Segoe UI", PointSize: 10},
 		Layout:     VBox{Margins: Margins{Left: 22, Top: 16, Right: 22, Bottom: 12}, Spacing: 8},
 		Children: []Widget{
@@ -131,7 +132,8 @@ func runWindow(hidden bool) (restart, restartHidden bool) {
 			},
 			VSpacer{Size: 6},
 			Label{AssignTo: &a.status, Font: Font{Family: "Segoe UI", PointSize: 22, Bold: true}},
-			TextLabel{AssignTo: &a.updates, TextColor: colorMuted, MinSize: Size{Height: 30}},
+			TextLabel{AssignTo: &a.appUpdates, TextColor: colorMuted, MinSize: Size{Height: 20}},
+			TextLabel{AssignTo: &a.updates, TextColor: colorMuted, MinSize: Size{Height: 27}},
 			Label{AssignTo: &a.info, TextColor: colorMuted},
 			TextLabel{AssignTo: &a.detail, TextColor: colorMuted, MinSize: Size{Height: 22}},
 			VSpacer{},
@@ -163,6 +165,8 @@ func runWindow(hidden bool) (restart, restartHidden bool) {
 				Children: []Widget{
 					PushButton{AssignTo: &uninstallButton, Text: "Удалить…", OnClicked: a.onUninstall},
 					HSpacer{},
+					PushButton{AssignTo: &diagnosticsButton, Text: "Скопировать диагностику", OnClicked: a.copyDiagnostics},
+					HSpacer{},
 					PushButton{AssignTo: &exitButton, Text: "Выход", OnClicked: a.onExit},
 				},
 			},
@@ -184,6 +188,7 @@ func runWindow(hidden bool) (restart, restartHidden bool) {
 	styleButton(logButton, false, false)
 	styleButton(uninstallButton, false, true)
 	styleButton(exitButton, false, true)
+	styleButton(diagnosticsButton, false, true)
 
 	a.setupTray()
 	// Крестик не закрывает программу, а прячет её в трей: обход работает в службе независимо от окна.
@@ -200,7 +205,7 @@ func runWindow(hidden bool) (restart, restartHidden bool) {
 	// При автозагрузке (hidden) это делает сама служба при старте.
 	if !hidden {
 		if st := settings.LoadState(); time.Since(st.LastCheck) > 10*time.Minute && service.RequestUpdateCheck() == nil {
-			a.updates.SetText("Проверяю обновления…")
+			a.showCheckingUpdates()
 		}
 	}
 	stop := make(chan struct{})
@@ -326,8 +331,12 @@ func (a *appWindow) refreshStatus() {
 		detail := "Это займёт от нескольких секунд до пары минут."
 		if msg == service.TargetsUnavailable {
 			detail = ""
+		} else if strings.Contains(msg, "архив") || strings.Contains(msg, "Архив") {
+			detail = "Скачанный архив не удалось распаковать или в нём нет нужных файлов."
+		} else if strings.Contains(msg, "запустить") || strings.Contains(msg, "стратегии") {
+			detail = "Проверьте журнал запуска движка."
 		} else if strings.HasPrefix(msg, "Не ") {
-			detail = "Выключите VPN и другие обходы, проверьте антивирус."
+			detail = "Откройте журнал, чтобы увидеть ошибку загрузки."
 		}
 		a.setStatus("◌ "+msg, colorBusy, detail)
 		a.toggle.SetText("Выключить")
@@ -363,22 +372,48 @@ func (a *appWindow) refreshStatus() {
 		a.hideToTray("ZapretAuto работает ✔", "Проверка доступности прошла. Нажмите на значок, чтобы открыть окно.")
 	}
 
-	var parts []string
-	if st.Version != "" {
-		parts = append(parts, "zapret "+st.Version)
-	}
+	a.info.SetText("")
 	if st.Strategy != "" {
-		parts = append(parts, "настройка «"+st.Strategy+"»")
+		a.info.SetText("Стратегия: " + st.Strategy)
 	}
-	parts = append(parts, "программа "+strings.TrimPrefix(buildinfo.Version, "v"))
-	a.info.SetText(strings.Join(parts, "  ·  "))
-	a.updates.SetText(updatesLine(st))
+	app, engine := updateSummaries(st)
+	a.appUpdates.SetText(app)
+	a.updates.SetText(engine)
+}
+
+func updateSummaries(st settings.State) (string, string) {
+	appStatus := st.AppCheckResult
+	if appStatus == "" {
+		appStatus = "ещё не проверялась"
+	}
+	version := st.Version
+	if version == "" {
+		version = "не установлен"
+	}
+	return "ZapretAuto " + buildinfo.Version + " · " + appStatus,
+		"Движок zapret: " + version + " · " + updatesLine(st)
+}
+
+func (a *appWindow) copyDiagnostics() {
+	info := service.Query()
+	st := settings.LoadState()
+	app, engine := updateSummaries(st)
+	report := fmt.Sprintf("%s\r\n%s\r\nСтатус: %s\r\nСтратегия: %s\r\nАвтозапуск: %t",
+		app, engine, a.status.Text(), st.Strategy, info.Autostart)
+	if err := walk.Clipboard().SetText(report); err != nil {
+		walk.MsgBox(a.mw, windowTitle, "Не удалось скопировать диагностику: "+err.Error(), walk.MsgBoxIconError)
+		return
+	}
+	walk.MsgBox(a.mw, windowTitle, "Диагностика скопирована.", walk.MsgBoxIconInformation)
 }
 
 // updatesLine — когда проверялись обновления и что нашли.
 func updatesLine(st settings.State) string {
 	if st.LastCheck.IsZero() {
-		return "Обновления ещё не проверялись"
+		if st.CheckResult != "" {
+			return st.CheckResult
+		}
+		return "ещё не проверялся"
 	}
 	t := st.LastCheck.Local()
 	now := time.Now()
@@ -395,7 +430,7 @@ func updatesLine(st settings.State) string {
 	case "проверяю…":
 		return "Проверяю обновления…"
 	case "обновляю программу…":
-		return "Обновляю программу…"
+		return "ожидает завершения обновления программы"
 	}
 	return "Обновления проверены " + when + ": " + st.CheckResult
 }
@@ -405,7 +440,12 @@ func (a *appWindow) onCheckUpdates() {
 		walk.MsgBox(a.mw, "ZapretAuto", err.Error(), walk.MsgBoxIconInformation)
 		return
 	}
-	a.updates.SetText("Проверяю обновления…")
+	a.showCheckingUpdates()
+}
+
+func (a *appWindow) showCheckingUpdates() {
+	a.appUpdates.SetText("ZapretAuto " + buildinfo.Version + " · проверяю…")
+	a.updates.SetText("Движок zapret · ожидает проверки…")
 }
 
 func (a *appWindow) setStatus(text string, color walk.Color, detail string) {

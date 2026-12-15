@@ -35,20 +35,20 @@ func latestAppVersion() (string, error) {
 
 // selfUpdate скачивает новый ZapretAuto.exe, подменяет установленный и
 // перезапускает службу через отдельный процесс. Возвращает true, если обновление началось.
-func selfUpdate() bool {
+func selfUpdate() (started bool, result string) {
 	if buildinfo.Version == "dev" || paths.PortableDir != "" {
-		return false
+		return false, "самообновление недоступно для этой сборки"
 	}
 	tag, err := latestAppVersion()
 	if err != nil {
 		logging.Printf("самообновление: %v", err)
-		return false
+		return false, "не удалось проверить релиз"
 	}
 	if release.CompareVersions(strings.TrimPrefix(tag, "v"), strings.TrimPrefix(buildinfo.Version, "v")) <= 0 {
-		return false
+		return false, "всё актуально"
 	}
 	if bad, _ := os.ReadFile(skipVersionPath()); strings.TrimSpace(string(bad)) == tag {
-		return false // эта версия уже не запустилась у нас — ждём следующую
+		return false, "пропущен сбойный релиз " + tag
 	}
 	logging.Printf("самообновление: вышел ZapretAuto %s (у нас %s)", tag, buildinfo.Version)
 
@@ -58,25 +58,25 @@ func selfUpdate() bool {
 	if err := release.DownloadFile(url, newExe); err != nil {
 		logging.Printf("самообновление: скачивание: %v", err)
 		os.Remove(newExe)
-		return false
+		return false, "не удалось скачать " + tag
 	}
 	if head, err := os.ReadFile(newExe); err != nil || len(head) < 1<<20 || !bytes.HasPrefix(head, []byte("MZ")) {
 		logging.Printf("самообновление: скачанный файл не похож на exe")
 		os.Remove(newExe)
-		return false
+		return false, "файл релиза повреждён"
 	}
 	// Запущенный exe нельзя удалить, но можно переименовать.
 	os.Remove(oldExe)
 	if err := os.Rename(exe, oldExe); err != nil {
 		logging.Printf("самообновление: %v", err)
-		return false
+		return false, "не удалось заменить EXE"
 	}
 	if err := os.Rename(newExe, exe); err != nil {
 		if restoreErr := os.Rename(oldExe, exe); restoreErr != nil {
 			logging.Printf("самообновление: не удалось вернуть прежний exe: %v", restoreErr)
 		}
 		logging.Printf("самообновление: %v", err)
-		return false
+		return false, "не удалось установить " + tag
 	}
 	cmd := exec.Command(exe, "restart-service")
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: createNoWindow}
@@ -87,10 +87,10 @@ func selfUpdate() bool {
 		} else if skipErr := os.WriteFile(skipVersionPath(), []byte(tag), 0o644); skipErr != nil {
 			logging.Printf("самообновление: не удалось сохранить пропущенную версию: %v", skipErr)
 		}
-		return false
+		return false, "не удалось перезапустить службу"
 	}
 	logging.Printf("самообновление: перезапускаюсь в версии %s", tag)
-	return true
+	return true, "перезапуск для " + tag
 }
 
 // restartService вызывается новым exe после самообновления: перезапускает службу,

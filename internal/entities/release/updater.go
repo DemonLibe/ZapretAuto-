@@ -18,6 +18,8 @@ import (
 	"zapretauto/internal/shared/paths"
 )
 
+var ErrInvalidArchive = errors.New("неподходящий архив zapret")
+
 var httpClient = &http.Client{Timeout: 60 * time.Second}
 
 func httpGet(url string) (*http.Response, error) {
@@ -222,13 +224,14 @@ func unpackReleaseAsset(url, workDir string) (string, error) {
 	}
 	if err := unzip(archive, dir); err != nil {
 		os.RemoveAll(dir)
-		return "", fmt.Errorf("распаковка: %w", err)
+		return "", fmt.Errorf("%w: распаковка: %v", ErrInvalidArchive, err)
 	}
 	root, err := findReleaseRoot(dir)
 	if err != nil {
 		os.RemoveAll(dir)
+		return "", fmt.Errorf("%w: %v", ErrInvalidArchive, err)
 	}
-	return root, err
+	return root, nil
 }
 
 func DownloadFile(url, path string) error {

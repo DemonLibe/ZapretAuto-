@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 	"unsafe"
@@ -17,6 +18,7 @@ import (
 
 	"zapretauto/internal/entities/release"
 	"zapretauto/internal/entities/settings"
+	"zapretauto/internal/shared/buildinfo"
 	"zapretauto/internal/shared/logging"
 	"zapretauto/internal/shared/paths"
 )
@@ -59,6 +61,13 @@ func (e *Engine) Run(stop <-chan struct{}) {
 	e.stop = stop
 	e.cfg = settings.LoadConfig()
 	e.st = settings.LoadState()
+	if strings.HasPrefix(e.st.AppCheckResult, "перезапуск для ") {
+		if e.st.AppCheckResult == "перезапуск для "+buildinfo.Version {
+			e.st.AppCheckResult = "запущена новая версия"
+		} else {
+			e.st.AppCheckResult = "запущена предыдущая версия"
+		}
+	}
 	logging.Printf("ZapretAuto запущен (версия zapret: %q, стратегия: %q)", e.st.Version, e.st.Strategy)
 	defer unloadWinDivert() // выполняется последним — когда winws.exe уже закрыт
 	defer e.stopWinws()
@@ -71,9 +80,11 @@ func (e *Engine) Run(stop <-chan struct{}) {
 
 	// 1. Убедиться, что zapret скачан.
 	for wait := time.Minute; !e.ensureRelease(); wait = min(wait*2, 30*time.Minute) {
-		e.setStatus("Не удалось скачать zapret")
 		logging.Printf("релиз zapret ещё не подготовлен, повтор через %v", wait)
-		if selfUpdate() {
+		started, result := selfUpdate()
+		e.st.AppCheckResult = result
+		settings.SaveState(e.st)
+		if started {
 			return
 		}
 		select {
@@ -241,11 +252,16 @@ func (e *Engine) ensureRelease() bool {
 	}
 	e.setStatus("Скачиваю zapret…")
 	ver, err := release.LatestVersion(e.cfg.Repo)
-	if err == nil {
-		err = release.DownloadRelease(e.cfg.Repo, ver)
-	}
 	if err != nil {
+		logging.Printf("поиск релиза zapret: %v", err)
+		e.st.CheckResult = "не удалось найти релиз"
+		e.setStatus("Не найден релиз zapret")
+		return false
+	}
+	if err := release.DownloadRelease(e.cfg.Repo, ver); err != nil {
 		logging.Printf("скачивание zapret: %v", err)
+		e.st.CheckResult = engineDownloadResult(ver, err)
+		e.setStatus(e.st.CheckResult)
 		return false
 	}
 	logging.Printf("скачан zapret %s", ver)
@@ -273,8 +289,10 @@ func (e *Engine) checkUpdate() {
 	defer func() { settings.SaveState(e.st) }()
 
 	// Сначала — обновление самого ZapretAuto.exe (служба перезапустится сама).
-	if selfUpdate() {
-		e.st.CheckResult = "обновляю программу…"
+	started, result := selfUpdate()
+	e.st.AppCheckResult = result
+	if started {
+		e.st.CheckResult = "проверка после перезапуска"
 		return
 	}
 
@@ -299,7 +317,7 @@ func (e *Engine) checkUpdate() {
 	}
 	if err := release.DownloadRelease(e.cfg.Repo, latest); err != nil {
 		logging.Printf("обновление не удалось: %v", err)
-		e.st.CheckResult = "не удалось скачать " + latest + ", повторю"
+		e.st.CheckResult = engineDownloadResult(latest, err)
 		return
 	}
 	release.MigrateUserFiles(e.root(), paths.ReleaseDir(latest))
@@ -317,6 +335,13 @@ func (e *Engine) checkUpdate() {
 	}
 	logging.Printf("обновлено до %s", latest)
 	e.st.CheckOK, e.st.CheckResult = true, "zapret обновлён до "+latest
+}
+
+func engineDownloadResult(version string, err error) string {
+	if errors.Is(err, release.ErrInvalidArchive) {
+		return "Архив zapret " + version + " не прошёл проверку"
+	}
+	return "Не удалось подготовить zapret " + version
 }
 
 func (e *Engine) currentStrategy() string {

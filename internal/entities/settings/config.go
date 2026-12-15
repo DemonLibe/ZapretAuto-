@@ -57,11 +57,12 @@ func defaultConfig() Config {
 
 // State — служебное состояние, которое программа ведёт сама.
 type State struct {
-	Version         string    `json:"version"`                    // установленная версия zapret
-	Strategy        string    `json:"strategy"`                   // текущая стратегия (результат автоподбора)
-	LastCheck       time.Time `json:"last_check"`                 // последняя проверка обновлений
-	CheckOK         bool      `json:"check_ok"`                   // удалась ли последняя проверка
-	CheckResult     string    `json:"check_result"`               // итог последней проверки — показывается в окне
+	Version         string    `json:"version"`      // установленная версия zapret
+	Strategy        string    `json:"strategy"`     // текущая стратегия (результат автоподбора)
+	LastCheck       time.Time `json:"last_check"`   // последняя проверка обновлений
+	CheckOK         bool      `json:"check_ok"`     // удалась ли последняя проверка
+	CheckResult     string    `json:"check_result"` // итог последней проверки — показывается в окне
+	AppCheckResult  string    `json:"app_check_result,omitempty"`
 	LastSelect      time.Time `json:"last_select"`                // последний автоподбор
 	PrevVersion     string    `json:"prev_version"`               // предыдущая версия — для отката
 	RejectedVersion string    `json:"rejected_version,omitempty"` // версия zapret, с которой уже откатились
