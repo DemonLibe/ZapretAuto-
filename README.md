@@ -1,33 +1,45 @@
+<h1 align="center">ZapretAuto</h1>
+<p align="center">Управление Zapret на Windows 10 и 11 · x64</p>
 <p align="center">
-  <img src="docs/banner.png" alt="ZapretAuto" width="100%">
+  <a href="https://github.com/DemonLibe/ZapretAuto-/releases/latest"><img alt="Стабильный выпуск" src="https://img.shields.io/github/v/release/DemonLibe/ZapretAuto-?label=Stable&amp;color=27E9A1&amp;labelColor=191F29&amp;style=for-the-badge"></a>
+  <a href="https://github.com/DemonLibe/ZapretAuto-/releases/tag/v3.0.0-alpha.1"><img alt="Попробовать 3.0 Alpha 1" src="https://img.shields.io/badge/Preview-3.0_Alpha_1-8B5CF6?labelColor=191F29&amp;style=for-the-badge"></a>
 </p>
 
-<h1 align="center">ZapretAuto для Windows</h1>
+ZapretAuto подбирает стратегию для Discord и YouTube, проверяет доступность сайтов и обновляет движок Zapret. В **3.0 Alpha** появились VPN-профили, сравнение времени ответа сайтов и графический интерфейс в Portable.
+
+## Скачать для Windows
+
+| Версия | Portable | Установщик |
+| --- | --- | --- |
+| [**Стабильная**](https://github.com/DemonLibe/ZapretAuto-/releases/latest) · для повседневной работы | [ZIP · консоль](https://github.com/DemonLibe/ZapretAuto-/releases/latest/download/ZapretAuto-Portable.zip) | [EXE · служба и трей](https://github.com/DemonLibe/ZapretAuto-/releases/latest/download/ZapretAuto.exe) |
+| [**3.0 Alpha 1**](https://github.com/DemonLibe/ZapretAuto-/releases/tag/v3.0.0-alpha.1) · для тестирования | [ZIP · графическая версия](https://github.com/DemonLibe/ZapretAuto-/releases/download/v3.0.0-alpha.1/ZapretAuto-3.0-Alpha-Portable.zip) | [ZIP · установщик](https://github.com/DemonLibe/ZapretAuto-/releases/download/v3.0.0-alpha.1/ZapretAuto-3.0-Alpha-Setup.zip) |
+
+> [!IMPORTANT]
+> Чтобы попробовать 3.0 и сохранить 2.0.8, закройте действующую программу через **Выход** в трее. Распакуйте **Alpha Portable** в отдельную папку и запустите `ZapretAuto-Portable.exe`. Установщик Alpha заменяет службу после подтверждения. Стабильная версия автоматически на альфу не перейдёт.
+
+Для запуска нужны права администратора. Новый интерфейс использует [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Файлы не подписаны. Перед запуском можно [сверить SHA-256 архивов](https://github.com/DemonLibe/ZapretAuto-/releases/download/v3.0.0-alpha.1/SHA256SUMS.txt).
+
+## Что нового в 3.0 Alpha
 
 <p align="center">
-  Доступ к Discord и YouTube на Windows 10 и 11 (x64).<br>
-  Программа работает в трее, подбирает настройки под провайдера и обновляется автоматически.
+  <img src="docs/alpha-home.png" width="850" alt="Главная страница с выбором Zapret и VPN и сравнением времени ответа пяти сайтов">
+  <br><sub>Интерфейс 3.0 в Chromium. Результаты проверок на снимке демонстрационные.</sub>
 </p>
 
-<p align="center">
-  <a href="https://github.com/DemonLibe/ZapretAuto-/releases/latest/download/ZapretAuto.exe"><img src="https://img.shields.io/badge/%D0%A1%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C-ZapretAuto.exe-27E9A1?style=for-the-badge&amp;labelColor=121926" alt="Скачать ZapretAuto.exe"></a>
-</p>
+| VPN-профили | Внешний вид |
+| :---: | :---: |
+| ![Импорт профилей](docs/alpha-vpn.png) | ![Светлая тема и фиолетовый акцент](docs/alpha-settings.png) |
+| Импорт из буфера обмена или файла | Четыре темы, свой цвет, подсветка и анимации |
 
-<p align="center">
-  <a href="https://github.com/DemonLibe/ZapretAuto-/releases/latest"><img src="https://img.shields.io/github/v/release/DemonLibe/ZapretAuto-?label=%D0%A0%D0%B5%D0%BB%D0%B8%D0%B7&amp;color=22865F" alt="Последний релиз ZapretAuto"></a>
-</p>
+1. **Выберите режим.** На главной переключитесь между Zapret и VPN, затем нажмите кнопку питания. В настройках можно отдельно разрешить автозапуск службы и значка в трее.
+2. **Добавьте профиль VPN.** Скопируйте HTTPS-ссылку на подписку или ссылку VLESS TCP и нажмите **VPN → Из буфера обмена**. Для WireGuard выберите файл `.conf`. Поддерживается один пир с маршрутом `0.0.0.0/0`. OpenVPN пока не поддерживается.
+3. **Сравните соединения.** Нажмите **Проверить** с выключенными режимами, затем повторите с Zapret и с VPN. Таблица хранит последние замеры сеанса для YouTube, Discord, Spotify, Telegram и Twitch. Время ответа HTTPS не гарантирует работу видео или голосовых звонков.
 
-<p align="center">
-  <a href="https://github.com/DemonLibe/ZapretAuto-/releases/latest">Описание релиза</a>
-  ·
-  <a href="https://github.com/DemonLibe/ZapretAuto-/releases/latest/download/ZapretAuto-Portable.zip">Portable для Windows</a>
-  ·
-  <a href="CHANGELOG.md">Что нового</a>
-  ·
-  <a href="https://github.com/DemonLibe/ZapretAuto-/actions/workflows/release.yml">Статус сборки</a>
-</p>
+Профили обеих редакций зашифрованы через Windows DPAPI и остаются на компьютере в `%LOCALAPPDATA%\ZapretAuto\Profiles`. Их можно удалить на вкладке VPN. Импорт подписки разовый. Не публикуйте ключи и ссылки на подписки в Issues.
 
-## Установщик и Portable
+[Инструкция к альфе](docs/alpha.md) · [Код 3.0](https://github.com/DemonLibe/ZapretAuto-/tree/feature/3.0-alpha) · [История версий](CHANGELOG.md)
+
+## Стабильная версия 2.0.8
 
 | Версия | Как работает |
 | --- | --- |
@@ -36,7 +48,7 @@
 
 Для Portable распакуйте архив в доступную для записи папку и запустите `ZapretAuto-Portable.exe`. Права администратора нужны для WinDivert. Для остановки нажмите **Ctrl+C**. Portable обновляет движок автоматически, а обновление самой утилиты устанавливается заменой EXE при сохранении папки `data`.
 
-## Быстрый старт с установщиком
+### Быстрый старт с установщиком
 
 1. Скачайте [ZapretAuto.exe](https://github.com/DemonLibe/ZapretAuto-/releases/latest/download/ZapretAuto.exe) и запустите его.
 2. Подтвердите запрос Windows на права администратора.
@@ -44,26 +56,7 @@
 
 После установки ZapretAuto проверит доступность Discord и YouTube и свернётся в трей. Открыть окно можно через значок рядом с часами, ярлык на рабочем столе или меню «Пуск».
 
-## ZapretAuto 2.0 — обновление интерфейса
-
-В версии 2.0 появились тёмное главное окно, новый значок с мятной **Z** и меню трея со статусом службы. Проверять обновления и открывать журнал можно прямо из меню.
-
-<p align="center">
-  <img src="docs/interface-concept.webp" alt="Макет ZapretAuto 2.0: тёмное главное окно и меню трея с мятными акцентами" width="100%">
-  <br>
-  <sub>Предварительный макет ZapretAuto 2.0</sub>
-</p>
-
-## Управление окном и треем
-
-<details>
-<summary>Скриншот выпущенной версии v1.0.10</summary>
-
-<p align="center">
-  <img src="docs/screenshot.png" alt="Окно ZapretAuto v1.0.10 со статусом и кнопками управления" width="520">
-</p>
-
-</details>
+### Управление окном и треем
 
 | Действие | Где найти |
 | --- | --- |
@@ -75,13 +68,13 @@
 
 Цветной значок в трее означает, что ZapretAuto работает, серый — что обход выключен. Крестик сворачивает окно в трей.
 
-## Что происходит автоматически
+### Что происходит автоматически
 
 - **Подбор настроек.** ZapretAuto проверяет доступность Discord и YouTube с разными стратегиями и выбирает наиболее подходящую. Если доступ ухудшится, программа может подобрать стратегию заново.
 - **Обновления.** Пока служба работает, ZapretAuto по умолчанию проверяет обновления самой ZapretAuto в GitHub Releases и движка zapret в сборках Flowseal каждые шесть часов. Запуск службы и открытие окна также могут запустить проверку, если с последней прошло больше десяти минут. Если новая версия движка не запустится, служба вернётся к прежней.
 - **Работа в фоне.** Служба запускает движок без консольного окна. Состояние видно в окне программы и в трее.
 
-## Удаление и помощь
+### Удаление и помощь
 
 Удалить приложение можно через **Параметры → Приложения → ZapretAuto → Удалить** или кнопкой **«Удалить…»** в главном окне. Удаление убирает службу, драйвер WinDivert, настройки, журнал, скачанные файлы, ярлыки, запись автозапуска и исключение Microsoft Defender.
 
@@ -168,11 +161,13 @@ go test ./...
 ./build.sh
 ```
 
-Скрипт собирает `ZapretAuto.exe` для Windows x64. Ресурсы сборки находятся в `winres/`. Локальная сборка получает версию `dev`. Для сборки с номером версии передайте `VERSION`, например `VERSION=v1.0.11 ./build.sh`. GitHub Actions запускает тесты перед выпуском и добавляет в описание релиза соответствующий раздел из [CHANGELOG.md](CHANGELOG.md). Перед изменением кода добавьте туда раздел для следующей версии. Ручной выпуск доступен через **Actions → Release → Run workflow**.
+Скрипт собирает `ZapretAuto.exe` для Windows x64. Ресурсы сборки находятся в `winres/`. Локальная сборка получает версию `dev`. Для сборки с номером версии передайте `VERSION`, например `VERSION=v2.0.8 ./build.sh`. GitHub Actions запускает тесты перед выпуском и добавляет в описание релиза соответствующий раздел из [CHANGELOG.md](CHANGELOG.md). Перед изменением кода добавьте туда раздел для следующей версии. Ручной выпуск доступен через **Actions → Release → Run workflow**.
 
 </details>
 
 ## Благодарности
+
+- VPN в версии 3.0 — [sing-box](https://github.com/SagerNet/sing-box)
 
 - Готовые стратегии и списки — [Flowseal/zapret-discord-youtube](https://github.com/Flowseal/zapret-discord-youtube)
 - Движок `winws` — [bol-van/zapret](https://github.com/bol-van/zapret)
