@@ -275,6 +275,9 @@ func (a *appWindow) showTrayMenu() {
 	if a.trayRunning {
 		toggle = "Выключить"
 	}
+	if a.panel != nil && !a.trayRunning {
+		toggle += " " + a.panel.mode
+	}
 	items := []trayItem{
 		{text: windowTitle, color: colorText, header: true},
 		{text: a.trayStatus, icon: "●", color: a.trayColor},

@@ -34,6 +34,7 @@ var (
 )
 
 type appWindow struct {
+	panel      *panel
 	mw         *walk.MainWindow
 	status     *walk.Label
 	detail     *walk.TextLabel
@@ -84,7 +85,7 @@ func Run(hidden bool) {
 		windowsui.MessageBox(windowTitle, "Не удалось открыть окно: "+err.Error(), true)
 		return
 	}
-	restart, restartHidden := runWindow(hidden)
+	restart, restartHidden := runAlpha(hidden)
 	// Release the per-session instance guard before the new interface starts.
 	windows.CloseHandle(mutex)
 	if restart {
@@ -436,6 +437,10 @@ func updatesLine(st settings.State) string {
 }
 
 func (a *appWindow) onCheckUpdates() {
+	if a.panel != nil {
+		a.panel.action("update", "")
+		return
+	}
 	if err := service.RequestUpdateCheck(); err != nil {
 		walk.MsgBox(a.mw, "ZapretAuto", err.Error(), walk.MsgBoxIconInformation)
 		return
@@ -474,6 +479,10 @@ func (a *appWindow) runBusy(label string, fn func() error) {
 }
 
 func (a *appWindow) onToggle() {
+	if a.panel != nil {
+		a.panel.action("power", "")
+		return
+	}
 	info := service.Query()
 	switch {
 	case !info.Installed:
@@ -500,6 +509,10 @@ func (a *appWindow) onToggle() {
 // onExit полностью закрывает программу: выключает обход (служба сама завершает winws.exe
 // и выгружает WinDivert), затем убирает значок из трея и закрывает окно.
 func (a *appWindow) onExit() {
+	if a.panel != nil {
+		a.panel.action("exit", "")
+		return
+	}
 	a.showWindow()
 	a.runBusy("Выключаю и закрываю…", func() error {
 		if service.Query().State != windows.SERVICE_STOPPED {

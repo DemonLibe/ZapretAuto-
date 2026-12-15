@@ -244,7 +244,7 @@ func Install() error {
 	_ = s.SetRecoveryActionsOnNonCrashFailures(true)
 
 	allowUsersStartStop(s)
-	if err := setTrayAutorun(startType == mgr.StartAutomatic); err != nil {
+	if err := setTrayAutorun((!prev.Installed && startType == mgr.StartAutomatic) || (prev.Installed && TrayEnabled())); err != nil {
 		return fmt.Errorf("автозагрузка значка: %w", err)
 	}
 	recordTCPTimestamps()
@@ -587,4 +587,28 @@ func InstalledVersion() string {
 	defer k.Close()
 	v, _, _ := k.GetStringValue("DisplayVersion")
 	return v
+}
+
+// LocalEngine owns the engine mutex until WinDivert has been unloaded.
+type LocalEngine struct {
+	eng        *Engine
+	stop, done chan struct{}
+}
+
+func StartLocal() (*LocalEngine, error) {
+	h, err := reserveEngine()
+	if err != nil {
+		return nil, err
+	}
+	l := &LocalEngine{newEngine(), make(chan struct{}), make(chan struct{})}
+	go func() { l.eng.Run(l.stop); windows.CloseHandle(h); close(l.done) }()
+	return l, nil
+}
+func (l *LocalEngine) Stop() { close(l.stop); <-l.done }
+func (l *LocalEngine) Request(selectStrategy bool) {
+	if selectStrategy {
+		l.eng.request(reqSelect)
+	} else {
+		l.eng.request(reqUpdate)
+	}
 }

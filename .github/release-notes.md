@@ -1,16 +1,12 @@
-<p align="center"><img src="https://raw.githubusercontent.com/DemonLibe/ZapretAuto-/main/docs/banner.png" width="640" alt="ZapretAuto"></p>
+## ZapretAuto для Windows 10 и 11 · x64
 
-### Установщик для Windows x64
+| Загрузка | Как запустить |
+| --- | --- |
+| [Установщик](https://github.com/DemonLibe/ZapretAuto-/releases/latest/download/ZapretAuto.exe) | Запустите EXE и выберите, нужна ли служба при загрузке Windows. |
+| [Portable](https://github.com/DemonLibe/ZapretAuto-/releases/latest/download/ZapretAuto-Portable.zip) | Закройте установленную копию через «Выход» в трее. Распакуйте ZIP и запустите ZapretAuto-Portable.exe. |
 
-1. Скачайте **ZapretAuto.exe** ниже, в разделе **Assets**.
-2. Запустите и нажмите **«Да»**.
-3. Ответьте, запускать ли программу при включении компьютера. Рекомендуем **«Да»**.
+Установленная версия 2.0.8 получит обновление при очередной проверке работающей службы. В Portable замените EXE, сохранив папку data.
 
-Если программа уже стоит, ничего делать не нужно: она обновится сама в ближайшие часы.
-Чтобы обновиться сразу, откройте окно программы и нажмите **«Обновить»**.
+Для нового интерфейса нужен [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Файлы не подписаны. Для запуска VPN нужны права администратора и собственный профиль. Подключение VPN, обновление службы и перезагрузка требуют дополнительной проверки на Windows.
 
-### Portable для Windows x64
-
-Распакуйте `ZapretAuto-Portable.zip` в папку, куда можно записывать файлы, и запустите `ZapretAuto-Portable.exe`. Windows запросит права администратора для WinDivert. Данные и журнал хранятся в папке `data` рядом с EXE. Для остановки нажмите **Ctrl+C** в консоли.
-
-Portable работает в консоли без установки службы ZapretAuto или автозапуска. Движок zapret обновляется автоматически во время работы. Для новой версии Portable скачайте архив и замените EXE, сохранив папку `data`.
+[Инструкция](https://github.com/DemonLibe/ZapretAuto-/blob/main/docs/windows.md) · [SHA-256](https://github.com/DemonLibe/ZapretAuto-/releases/latest/download/SHA256SUMS.txt)

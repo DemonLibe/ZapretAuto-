@@ -71,3 +71,15 @@ func (transport localReleaseTransport) RoundTrip(req *http.Request) (*http.Respo
 	transport.handler.ServeHTTP(recorder, req)
 	return recorder.Result(), nil
 }
+
+func TestAlphaOrdering(t *testing.T) {
+	versions := []string{"2.0.8", "3.0.0-alpha.1", "3.0.0-alpha.10", "3.0.0", "3.0.1"}
+	for i, a := range versions {
+		for j, b := range versions {
+			n := CompareVersions(a, b)
+			if (n < 0) != (i < j) || (n > 0) != (i > j) {
+				t.Errorf("%s vs %s: %d", a, b, n)
+			}
+		}
+	}
+}

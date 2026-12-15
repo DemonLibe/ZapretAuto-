@@ -1,0 +1,711 @@
+<!doctype html>
+<html lang="ru">
+  <meta charset="utf-8" />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'none'; script-src 'nonce-__TOKEN__'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"
+  />
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      --a: #27ecad;
+      --ink: #071b19;
+      --bg: #0e131b;
+      --panel: #191f29;
+      --text: #f4f6fb;
+      --mute: #aab5c6;
+      --line: #303846;
+      background: var(--bg);
+      color: var(--text);
+      font:
+        15px "Segoe UI",
+        sans-serif;
+      display: flex;
+      margin: 0;
+      height: 100vh;
+      color-scheme: dark;
+    }
+    body.light {
+      --bg: #f4f6fb;
+      --panel: white;
+      --text: #111827;
+      --mute: #56647b;
+      --line: #d6dce5;
+      color-scheme: light;
+    }
+    body.black {
+      --bg: #000;
+      --panel: #0d0d0e;
+    }
+    button,
+    input {
+      font: inherit;
+      color: inherit;
+    }
+    button {
+      background: none;
+      border: 1px solid transparent;
+      cursor: pointer;
+      border-radius: 10px;
+      padding: 11px 15px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      transition: 0.18s;
+    }
+    button:hover {
+      background: color-mix(in srgb, var(--a) 10%, transparent);
+      border-color: var(--a);
+    }
+    button.sel,
+    .primary {
+      background: var(--a);
+      color: var(--ink);
+      font-weight: 650;
+    }
+    .primary:hover {
+      background: var(--a);
+      filter: brightness(0.93);
+    }
+    aside {
+      background: linear-gradient(155deg, var(--panel), var(--bg));
+      width: 22%;
+      max-width: 225px;
+      min-width: 172px;
+      padding: 22px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      border-right: 1px solid var(--line);
+    }
+    aside button {
+      justify-content: start;
+      padding: 13px;
+      font-size: 16px;
+    }
+    aside button:last-child {
+      margin-top: auto;
+    }
+    svg {
+      width: 22px;
+      height: 22px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.75;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .brand {
+      font-size: 20px;
+      font-weight: 750;
+      margin: 0 6px 22px;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+    .brand b {
+      color: var(--a);
+      font: bold italic 35px Arial;
+      transform: skew(-12deg);
+      text-shadow: 0 0 20px color-mix(in srgb, var(--a) 30%, transparent);
+    }
+    small,
+    p {
+      color: var(--mute);
+      line-height: 1.55;
+    }
+    small {
+      font-size: 13px;
+      font-weight: 400;
+    }
+    main {
+      flex: 1;
+      padding: 26px 5%;
+      overflow: auto;
+    }
+    h1 {
+      font-size: 29px;
+      margin: 0 0 24px;
+    }
+    h2 {
+      font-size: 19px;
+      margin: 22px 0 12px;
+    }
+    .box,
+    .tabs,
+    .outline {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+    }
+    .box {
+      padding: 18px 22px;
+      margin-bottom: 16px;
+      overflow-wrap: anywhere;
+    }
+    .tabs {
+      display: flex;
+      padding: 5px;
+      max-width: 480px;
+      margin: auto;
+    }
+    .tabs button {
+      flex: 1;
+    }
+    .center {
+      text-align: center;
+    }
+    .row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .power {
+      margin: 36px auto 28px;
+      border-radius: 50%;
+      width: clamp(112px, 21vh, 175px);
+      aspect-ratio: 1;
+      border: 4px solid currentColor;
+      color: var(--mute);
+      position: relative;
+      background: var(--panel);
+      outline: 1px solid var(--line);
+      outline-offset: 9px;
+    }
+    .power:before {
+      content: "";
+      position: absolute;
+      inset: -22px;
+      border-radius: 50%;
+      background: repeating-conic-gradient(
+        currentColor 0deg 1deg,
+        transparent 1deg 6deg
+      );
+      mask: radial-gradient(closest-side, transparent 93%, black 94%);
+      opacity: 0.6;
+    }
+    .power svg {
+      width: 63%;
+      height: 75%;
+      stroke-width: 2.6;
+    }
+    .power:hover {
+      transform: scale(1.035);
+      color: var(--a);
+    }
+    .on {
+      color: var(--a);
+    }
+    body:not(.flat) .on {
+      box-shadow:
+        0 0 32px color-mix(in srgb, var(--a) 38%, transparent),
+        inset 0 0 27px color-mix(in srgb, var(--a) 45%, transparent);
+    }
+    .on svg {
+      filter: drop-shadow(0 0 6px currentColor);
+    }
+    .center h1 {
+      margin: 0 0 5px;
+      font-size: 24px;
+    }
+    .dot:before {
+      content: "";
+      display: inline-block;
+      background: #24db9d;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      margin-right: 9px;
+    }
+    table {
+      width: 100%;
+      border-spacing: 0;
+      text-align: right;
+      font-size: 14px;
+    }
+    td,
+    th {
+      width: 24%;
+      padding: 9px 5px;
+      border-bottom: 1px solid var(--line);
+    }
+    tr:last-child td {
+      border: 0;
+    }
+    th {
+      font-weight: 500;
+      color: var(--mute);
+    }
+    td:first-child,
+    th:first-child {
+      text-align: left;
+      width: 28%;
+    }
+    .bad {
+      color: #e79565;
+    }
+    .service {
+      font-weight: 600;
+    }
+    .service i {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 4px;
+      margin-right: 10px;
+    }
+    .wrap {
+      flex-wrap: wrap;
+      justify-content: start;
+    }
+    .palette button {
+      width: 34px;
+      height: 34px;
+      padding: 0;
+      border-radius: 50%;
+      background: var(--c);
+    }
+    .picked {
+      outline: 2px solid currentColor;
+      outline-offset: 3px;
+    }
+    input[type="color"] {
+      height: 38px;
+      width: 62px;
+      border: 0;
+      background: none;
+      cursor: pointer;
+    }
+    input[type="checkbox"] {
+      width: 40px;
+      height: 23px;
+      border-radius: 30px;
+      background: var(--line);
+      appearance: none;
+      padding: 3px;
+      cursor: pointer;
+    }
+    input:checked {
+      background: var(--a);
+    }
+    input:before {
+      display: block;
+      content: "";
+      width: 17px;
+      height: 17px;
+      border-radius: 50%;
+      background: white;
+      transition: 0.2s;
+    }
+    input:checked:before {
+      transform: translateX(17px);
+    }
+    label {
+      padding: 9px 0;
+    }
+    .still *,
+    .still *:before {
+      transition: none !important;
+    }
+    #toast {
+      position: fixed;
+      bottom: 15px;
+      left: 25%;
+      right: 5%;
+      padding: 15px 20px;
+      background: var(--panel);
+      border: 1px solid var(--a);
+      box-shadow: 0 5px 25px #0005;
+      border-radius: 12px;
+    }
+    .busy main,
+    .busy aside {
+      pointer-events: none;
+      opacity: 0.65;
+    }
+    .busy {
+      cursor: progress;
+    }
+    @media (max-width: 820px) {
+      main {
+        padding: 20px;
+      }
+      aside {
+        padding: 18px 9px;
+      }
+      aside button {
+        font-size: 14px;
+      }
+      .brand {
+        font-size: 17px;
+      }
+      .box {
+        padding: 13px;
+      }
+      table {
+        font-size: 12px;
+      }
+    }
+  </style>
+  <aside></aside>
+  <main></main>
+  <div hidden id="toast" role="status"></div>
+  <script nonce="__TOKEN__">
+    const send = (Action, Value = "") =>
+      window.chrome.webview.postMessage(
+        JSON.stringify({ Token: "__TOKEN__", Action, Value }),
+      );
+    const names = [
+      "Главная",
+      "VPN",
+      "Стратегии",
+      "Сервисы",
+      "Обновления",
+      "Журнал",
+      "Настройки",
+    ];
+    const paths = [
+      "M3 10L12 3L21 10V21H15V14H9V21H3Z",
+      "M12 2L21 6V11Q21 18 12 22Q3 18 3 11V6Z M8 12L11 15L16 9",
+      "M2 7L12 2L22 7L12 12Z M2 12L12 17L22 12 M2 17L12 22L22 17",
+      "M3 3H10V10H3Z M14 3H21V10H14Z M3 14H10V21H3Z M14 14H21V21H14Z",
+      "M3 11A9 9 0 0 1 19 6L21 9M21 3V9H15M21 13A9 9 0 0 1 5 18L3 15M3 21V15H9",
+      "M5 2H15L20 7V22H5Z M9 9H12M9 13H16M9 17H16",
+      "M10 2H14L15 5L18 6L21 6L23 10L20 12L22 16L19 20L16 19L14 22H10L8 19L5 20L2 16L4 12L1 10L3 6H6L9 5Z M16 12A4 4 0 1 1 8 12A4 4 0 1 1 16 12",
+      "M12 2V11 M6.5 5.5A9 9 0 1 0 17.5 5.5",
+    ];
+    const icon = (i) =>
+      '<svg viewBox="0 0 24 24"><path d="' + paths[i] + '"/></svg>';
+    const btn = (a, t, v = "", cl = "outline") =>
+      '<button data-a="' +
+      a +
+      '" data-v="' +
+      v +
+      '" class="' +
+      cl +
+      '">' +
+      t +
+      "</button>";
+    const esc = (v) =>
+      String(v)
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;");
+    const box = (t) => '<section class="box">' + t + "</section>";
+    const main = document.querySelector("main"),
+      nav = document.querySelector("aside");
+    const colors = [
+      "#27ecad",
+      "#13d3ef",
+      "#4492ff",
+      "#8b5cf6",
+      "#f553aa",
+      "#ff963c",
+    ];
+    let tab = 0,
+      state,
+      last = "",
+      timer;
+    function notice(msg) {
+      clearTimeout(timer);
+      toast.textContent = msg;
+      toast.hidden = false;
+      timer = setTimeout(() => (toast.hidden = true), 5500);
+    }
+    function pending(b) {
+      document.body.classList.toggle("busy", b);
+      if (b) notice("Выполняется…");
+      else toast.hidden = true;
+    }
+    function table(s) {
+      const keys = ["direct", "Zapret", s.prefs.Profile];
+      let html =
+        "<table><tr><th>Сервис</th>" +
+        ["Напрямую", "Zapret", "VPN"]
+          .map(
+            (name, i) =>
+              "<th>" + name + "<br>" + (s.tests[keys[i]]?.At || "—") + "</th>",
+          )
+          .join("") +
+        "</tr>";
+      ["YouTube", "Discord", "Spotify", "Telegram", "Twitch"].forEach(
+        (name, i) => {
+          html +=
+            '<tr><td class="service"><i style="background:' +
+            ["#ff3838", "#6876ff", "#21ce70", "#38aff0", "#9e6aff"][i] +
+            '"></i>' +
+            name +
+            "</td>";
+          for (const key of keys) {
+            const val = s.tests[key]?.Values[i] || "—";
+            html +=
+              '<td class="' +
+              (val.endsWith("мс") ? "dot" : val === "—" ? "" : "bad") +
+              '">' +
+              esc(val) +
+              "</td>";
+          }
+          html += "</tr>";
+        },
+      );
+      return (
+        '<div class="row"><h2>Проверка сервисов</h2>' +
+        btn("probe", icon(4) + " Проверить", "", "") +
+        "</div>" +
+        box(html + "</table>") +
+        "<small>HTTPS · Время до ответа сайта. Проверяется только текущий режим.</small>"
+      );
+    }
+    function appearance(p) {
+      const a = /^#[0-9a-f]{6}$/i.test(p.Accent) ? p.Accent : colors[0];
+      const body = document.body;
+      body.style.setProperty("--a", a);
+      const [r, g, b] = a
+        .slice(1)
+        .match(/../g)
+        .map((x) => parseInt(x, 16));
+      body.style.setProperty(
+        "--ink",
+        r * 0.299 + g * 0.587 + b * 0.114 > 150 ? "#07161a" : "white",
+      );
+      body.classList.toggle(
+        "light",
+        p.Theme === "light" ||
+          (p.Theme === "system" &&
+            matchMedia("(prefers-color-scheme:light)").matches),
+      );
+      body.classList.toggle("black", p.Theme === "black");
+      body.classList.toggle("flat", p.NoGlow);
+      body.classList.toggle("still", p.NoMotion);
+      return a;
+    }
+    const toggle = (key, label, on) =>
+      '<label class="row">' +
+      label +
+      '<input type="checkbox" data-k="' +
+      key +
+      '" ' +
+      (on ? "checked" : "") +
+      "></label>";
+    function render(s, force = false) {
+      state = s;
+      const json = JSON.stringify(s);
+      if (last === json && !force) return;
+      last = json;
+      const p = s.prefs,
+        a = appearance(p),
+        isVPN = s.mode === "VPN";
+      const profile = s.profiles.find((x) => x.ID === p.Profile);
+      const label = (x) =>
+        esc(x.Name || x.Kind.toUpperCase()) + " · " + x.ID.slice(0, 6);
+      nav.innerHTML =
+        '<div class="brand"><b>Z</b>ZapretAuto</div>' +
+        names
+          .map((n, i) => btn("tab", icon(i) + n, i, i === tab ? "sel" : ""))
+          .join("");
+      let h = tab ? "<h1>" + names[tab] + "</h1>" : "";
+      switch (tab) {
+        case 0:
+          h =
+            '<div class="center"><div class="tabs">' +
+            btn("mode", "Zapret", "Zapret", isVPN ? "" : "sel") +
+            btn("mode", icon(1) + " VPN", "VPN", isVPN ? "sel" : "") +
+            "</div>";
+          h +=
+            '<button class="power ' +
+            (s.running ? "on" : "") +
+            '" data-a="power" aria-label="' +
+            (s.running ? "Выключить" : "Включить") +
+            '">' +
+            icon(7) +
+            '</button><h1 class="' +
+            (s.running ? "dot" : "") +
+            '">' +
+            esc(s.status) +
+            "</h1>";
+          h +=
+            btn(
+              "tab",
+              (isVPN
+                ? profile
+                  ? label(profile)
+                  : "Выбрать профиль"
+                : "Стратегия · " + esc(s.strategy || "Авто")) + " ›",
+              isVPN ? 1 : 2,
+              "",
+            ) +
+            "</div>" +
+            table(s);
+          break;
+        case 1:
+          h += box(
+            '<h2>Импорт профиля</h2><p>Скопируйте HTTPS-ссылку на подписку или VLESS TCP. Для WireGuard выберите файл .conf.</p><div class="row wrap">' +
+              btn("clipboard", "+ Из буфера обмена", "", "primary") +
+              btn("file", "Выбрать файл") +
+              "</div><p>Профили зашифрованы для текущего пользователя Windows. При подключении трафик компьютера пойдёт через выбранный сервер.</p>",
+          );
+          h += "<h2>Мои профили</h2>";
+          for (const x of s.profiles)
+            h += box(
+              '<div class="row"><strong>' +
+                label(x) +
+                "</strong>" +
+                btn(
+                  "choose",
+                  x.ID === p.Profile ? "Выбран" : "Выбрать",
+                  x.ID,
+                  x.ID === p.Profile ? "sel" : "outline",
+                ) +
+                btn("delete", "Удалить", x.ID, "") +
+                "</div>" +
+                (x.Plain ? '<p class="bad">Без шифрования TLS</p>' : ""),
+            );
+          if (!s.profiles.length) h += "<p>Профилей пока нет</p>";
+          break;
+        case 2:
+          h += box(
+            "<h2>" +
+              esc(s.strategy || "Автоматический выбор") +
+              "</h2><p>Движок проверяет доступность YouTube и Discord. Повторный подбор может занять несколько минут.</p>" +
+              btn("select", "Подобрать заново", "", "primary"),
+          );
+          break;
+        case 3:
+          h +=
+            table(s) +
+            "<p>Для сравнения выполните проверку по очереди в каждом режиме. Отображаются последние результаты текущего сеанса для выбранного VPN-профиля.</p>";
+          break;
+        case 4:
+          h +=
+            box(esc(s.app)) +
+            box(esc(s.engine)) +
+            btn("update", "Проверить обновления", "", "primary") +
+            "<p>Для проверки включите Zapret." +
+            (s.portable ? " Программа Portable обновляется вручную." : "") +
+            "</p>";
+          break;
+        case 5:
+          h += box(
+            "<p>" +
+              esc(s.status) +
+              '</p><div class="row wrap">' +
+              btn("log", "Открыть журнал") +
+              btn("copy", "Скопировать диагностику") +
+              "</div>",
+          );
+          break;
+        case 6:
+          h +=
+            "<h2>Внешний вид</h2>" +
+            box(
+              '<div class="row wrap">' +
+                ["dark", "light", "system", "black"]
+                  .map((v, i) =>
+                    btn(
+                      "Theme",
+                      ["Тёмная", "Светлая", "Системная", "AMOLED"][i],
+                      v,
+                      (p.Theme || "dark") === v ? "sel" : "outline",
+                    ),
+                  )
+                  .join("") +
+                '</div><h2>Цвет акцента</h2><div class="row wrap palette">' +
+                colors
+                  .map(
+                    (c) =>
+                      '<button aria-label="' +
+                      c +
+                      '" style="--c:' +
+                      c +
+                      '" class="' +
+                      (c === a ? "picked" : "") +
+                      '" data-a="Accent" data-v="' +
+                      c +
+                      '"></button>',
+                  )
+                  .join("") +
+                '<input type="color" aria-label="Свой цвет" value="' +
+                a +
+                '">' +
+                a +
+                "</div><br>" +
+                toggle("NoGlow", "Подсветка кнопки", !p.NoGlow) +
+                toggle("NoMotion", "Анимации", !p.NoMotion) +
+                btn("reset", "Сбросить оформление", "", ""),
+            );
+          if (!s.portable)
+            h += box(
+              toggle("auto", "Запускать службу при загрузке Windows", s.auto) +
+                toggle("tray", "Показывать значок при входе в Windows", s.tray),
+            );
+          h +=
+            '<div class="row"><small>ZapretAuto ' + esc(s.version) + ' · ' +
+            (s.portable ? "Portable" : "Windows") +
+            "</small>" +
+            btn("exit", "Отключить и выйти") +
+            "</div>";
+      }
+      main.innerHTML = h;
+    }
+    document.onclick = (e) => {
+      const b = e.target.closest("button");
+      if (!b) return;
+      const { a, v } = b.dataset;
+      if (a === "tab") {
+        tab = +v;
+        render(state, true);
+        main.scrollTop = 0;
+        return;
+      }
+      if (a === "reset" || a === "Theme" || a === "Accent") {
+        send(
+          "appearance",
+          JSON.stringify(a === "reset" ? {} : { ...state.prefs, [a]: v }),
+        );
+        return;
+      }
+      if (
+        a === "mode" &&
+        v !== state.mode &&
+        state.running &&
+        !confirm(
+          "Отключить текущий режим? Новый режим включается кнопкой питания.",
+        )
+      )
+        return;
+      if (a === "delete" && !confirm("Удалить профиль с этого компьютера?"))
+        return;
+      if (
+        a === "power" &&
+        state.mode === "VPN" &&
+        !state.prefs.Profile &&
+        !state.running
+      ) {
+        tab = 1;
+        render(state, true);
+        return;
+      }
+      send(a, v);
+    };
+    document.onchange = ({ target: t }) => {
+      if (["auto", "tray"].includes(t.dataset.k))
+        send(t.dataset.k, t.checked ? "on" : "off");
+      else
+        send(
+          "appearance",
+          JSON.stringify({
+            ...state.prefs,
+            [t.dataset.k || "Accent"]:
+              t.type === "color" ? t.value : !t.checked,
+          }),
+        );
+    };
+    matchMedia("(prefers-color-scheme:light)").onchange = () =>
+      appearance(state.prefs);
+    send("ready");
+  </script>
+</html>

@@ -129,6 +129,21 @@ func LatestReleaseTag(repo string) (string, error) {
 
 // compareVersions: -1 если a<b, 0 если равны, 1 если a>b ("1.10.4" vs "1.9.7").
 func CompareVersions(a, b string) int {
+	// The final app release supersedes its alpha builds with the same base version.
+	baseA, alphaA, preA := strings.Cut(a, "-alpha.")
+	baseB, alphaB, preB := strings.Cut(b, "-alpha.")
+	if preA || preB {
+		if n := CompareVersions(baseA, baseB); n != 0 {
+			return n
+		}
+		if !preA {
+			return 1
+		}
+		if !preB {
+			return -1
+		}
+		return CompareVersions(alphaA, alphaB)
+	}
 	pa, pb := strings.Split(a, "."), strings.Split(b, ".")
 	for i := 0; i < len(pa) || i < len(pb); i++ {
 		var x, y string

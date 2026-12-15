@@ -19,6 +19,7 @@ import (
 
 	"zapretauto/internal/entities/release"
 	"zapretauto/internal/features/service"
+	"zapretauto/internal/features/vpn"
 	"zapretauto/internal/pages/desktop"
 	"zapretauto/internal/shared/buildinfo"
 	"zapretauto/internal/shared/logging"
@@ -44,11 +45,18 @@ func Run(version string) {
 	}
 
 	switch cmd {
+	case "vpn-helper":
+		if len(os.Args) != 4 || vpn.Helper(os.Args[2], os.Args[3]) != nil {
+			os.Exit(1)
+		}
 	case "":
 		// Обычный запуск (двойной клик, ярлык): при необходимости установить/обновить, затем открыть окно.
 		needInstall := !service.Query().Installed ||
 			release.CompareVersions(strings.TrimPrefix(buildinfo.Version, "v"), service.InstalledVersion()) > 0
 		if needInstall {
+			if strings.Contains(version, "-alpha") && service.Query().Installed && !windowsui.AskYesNo("ZapretAuto Alpha", "Альфа-версия заменит установленную службу. Для теста без замены используйте Portable. Продолжить установку?") {
+				return
+			}
 			if err := service.InstallInteractive(); err != nil {
 				if err != service.ErrCancelled {
 					windowsui.MessageBox("ZapretAuto", "Не удалось установить:\n\n"+err.Error()+"\n\nПодробности: "+paths.LogPath(), true)
@@ -65,8 +73,13 @@ func Run(version string) {
 		desktop.Run(false)
 	case "tray":
 		// A stale Windows Run entry must respect the current startup setting.
-		if info := service.Query(); info.Installed && info.Autostart {
+		if info := service.Query(); info.Installed && service.TrayEnabled() {
 			desktop.Run(true)
+		}
+	case "tray-setting":
+		requireAdminOrExit()
+		if len(os.Args) != 3 || service.SetTrayEnabled(os.Args[2] == "on") != nil {
+			os.Exit(1)
 		}
 	case "tray-reload":
 		if service.Query().Installed {

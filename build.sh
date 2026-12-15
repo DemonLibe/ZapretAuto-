@@ -15,11 +15,11 @@ case "${1:-installer}" in
     ;;
   portable)
     OUTPUT=ZapretAuto-Portable.exe
-    EDITION_FLAGS="-X main.edition=portable"
+    EDITION_FLAGS="-H windowsgui -X main.edition=portable"
     ;;
   *)
     echo "Использование: $0 [installer|portable]" >&2
     exit 2
     ;;
 esac
-GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w $EDITION_FLAGS -X main.appVersion=$VERSION" -o "$OUTPUT" .
+GOOS=windows GOARCH=amd64 go build -tags "${GO_TAGS:-}" -trimpath -ldflags "-s -w $EDITION_FLAGS -X main.appVersion=$VERSION" -o "$OUTPUT" .

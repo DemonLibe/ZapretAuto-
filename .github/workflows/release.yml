@@ -8,16 +8,18 @@ on:
         required: false
         default: ""
   push:
-    tags: ["v*"]
+    tags: ["v*", "!v*-alpha.*"]
     # Любое изменение кода в main сразу выпускается новым релизом, а установленные
     # программы находят его и обновляются сами. Правки README и т.п. релиз не выпускают.
-    branches: [main]
+    branches: [main, feature/3.0-alpha]
     paths:
       - "**.go"
       - "go.mod"
       - "go.sum"
       - "winres/**"
       - "build.sh"
+      - "build-bundled.sh"
+      - "internal/pages/desktop/**.html"
       - "CHANGELOG.md"
       - ".github/workflows/release.yml"
 
@@ -54,6 +56,7 @@ jobs:
           }
 
   release:
+    if: github.ref != 'refs/heads/feature/3.0-alpha' && !contains(github.ref, '-alpha.')
     needs: windows-check
     runs-on: ubuntu-latest
     steps:
@@ -79,7 +82,7 @@ jobs:
           elif [[ "$(git log -1 --format=%s)" =~ ^Release[[:space:]](v[0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
             TAG="${BASH_REMATCH[1]}"
           else
-            LAST=$(gh release list --limit 1 --json tagName --jq '.[0].tagName' 2>/dev/null || true)
+            LAST=$(gh release list --exclude-pre-releases --limit 1 --json tagName --jq '.[0].tagName' 2>/dev/null || true)
             if [ -z "$LAST" ]; then
               TAG="v1.0.0"
             else
@@ -104,16 +107,16 @@ jobs:
         env:
           VERSION: ${{ steps.ver.outputs.tag }}
         run: |
-          ./build.sh
+          ./build-bundled.sh
           mkdir -p dist/ZapretAuto
           cp ZapretAuto.exe README.md dist/ZapretAuto/
           git archive --format=tar HEAD | tar -x -C dist/ZapretAuto
           (cd dist && zip -qr ZapretAuto.zip ZapretAuto)
-          ./build.sh portable
-          zip -q dist/ZapretAuto-Portable.zip ZapretAuto-Portable.exe
+          zip -qr dist/ZapretAuto-Portable.zip ZapretAuto-Portable.exe docs/windows.md licenses
           CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -trimpath -o dist/zapretauto-macos-preview ./cmd/macos-preview
           (cd dist && zip -q ZapretAuto-macOS-arm64-experimental.zip zapretauto-macos-preview)
-          sha256sum ZapretAuto.exe dist/ZapretAuto.zip dist/ZapretAuto-Portable.zip dist/ZapretAuto-macOS-arm64-experimental.zip
+          cp ZapretAuto.exe dist/
+          (cd dist && sha256sum ZapretAuto.exe *.zip | tee SHA256SUMS.txt)
 
       - name: Release notes
         env:
@@ -123,7 +126,7 @@ jobs:
           # Раздел этой версии из CHANGELOG.md («## v1.0.10 · …»), иначе — заголовки коммитов с прошлого релиза.
           NOTES=$(awk -v t="$TAG" '/^## /{if(f)exit; f=($2==t); next} f' CHANGELOG.md)
           if [ -z "$(echo "$NOTES" | tr -d '[:space:]')" ]; then
-            PREV=$(gh release list --limit 1 --json tagName --jq '.[0].tagName' 2>/dev/null || true)
+            PREV=$(gh release list --exclude-pre-releases --limit 1 --json tagName --jq '.[0].tagName' 2>/dev/null || true)
             if [ -n "$PREV" ] && git rev-parse -q --verify "refs/tags/$PREV" >/dev/null; then
               NOTES=$(git log --no-merges --pretty='- %s' "$PREV..HEAD")
             fi
@@ -142,7 +145,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.ver.outputs.tag }}
         run: |
-          gh release create "$TAG" "ZapretAuto.exe#Установщик Windows x64" dist/ZapretAuto.zip dist/ZapretAuto-Portable.zip dist/ZapretAuto-macOS-arm64-experimental.zip \
+          gh release create "$TAG" --latest dist/SHA256SUMS.txt "ZapretAuto.exe#Установщик Windows x64" dist/ZapretAuto.zip dist/ZapretAuto-Portable.zip dist/ZapretAuto-macOS-arm64-experimental.zip \
             --target "$GITHUB_SHA" \
             --title "ZapretAuto $TAG" \
             --notes-file dist/notes.md
